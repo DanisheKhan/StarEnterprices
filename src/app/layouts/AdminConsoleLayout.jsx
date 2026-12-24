@@ -5,7 +5,6 @@ import { useStores, useStore } from '@/features/stores';
 import { cn } from '@/shared/lib/cn';
 import {
   LayoutGrid,
-  CreditCard,
   Receipt,
   Package,
   Menu,
@@ -21,6 +20,7 @@ import {
   Building2,
   Barcode,
   BarChart3,
+  PlusCircle,
 } from 'lucide-react';
 
 export function AdminConsoleLayout() {
@@ -109,6 +109,7 @@ export function AdminConsoleLayout() {
   const basePath = `/admin/${currentStoreCode}`;
   const isDashboardActive = path === basePath || path === `${basePath}/` || path === `${basePath}/dashboard`;
   const isBillingActive = path === `${basePath}/billing`;
+  const isInvoicesActive = path.startsWith('/admin/invoices');
   const isInventoryActive = path.startsWith(`${basePath}/inventory`);
   const isSerialsActive = path.startsWith(`${basePath}/serials`);
   const isDealersActive = path.startsWith(`${basePath}/dealers`) || path.startsWith('/admin/dealers');
@@ -142,6 +143,16 @@ export function AdminConsoleLayout() {
     return <Navigate to="/login" replace />;
   }
 
+  function getNavItemClass(isActive) {
+    return cn(
+      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs border transition-colors whitespace-nowrap',
+      'focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-sage/40 focus-visible:ring-inset',
+      isActive
+        ? 'bg-sidebar-active text-sidebar-active-fg border-border font-semibold shadow-2xs'
+        : 'border-transparent text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
+    );
+  }
+
   return (
     <div className="h-dvh bg-console-bg text-text flex font-sans overflow-hidden w-full max-w-full">
       {/* Mobile Backdrop Overlay */}
@@ -161,9 +172,9 @@ export function AdminConsoleLayout() {
         )}
       >
         {/* Top Header & Brand */}
-        <div className="flex flex-col">
+        <div className="flex flex-col min-h-0 flex-1">
           <div className="h-16 px-5 flex items-center justify-between border-b border-sidebar-border shrink-0">
-            <Link to="/admin" className="flex items-center gap-3 min-w-0" title="Return to Stores Launcher">
+            <Link to="/admin" className="flex items-center gap-3 min-w-0" title="All Stores">
               <div className="w-8 h-8 rounded-lg bg-accent text-accent-fg font-semibold flex items-center justify-center text-xs shadow-2xs shrink-0">
                 SE
               </div>
@@ -187,149 +198,123 @@ export function AdminConsoleLayout() {
             </button>
           </div>
 
-          {/* Navigation Items */}
-          <nav onClick={handleNavClick} className="p-3 space-y-1 overflow-y-auto">
-            {/* Global Enterprise Navigation */}
+          {/* Task-Based Navigation Items */}
+          <nav onClick={handleNavClick} className="p-3 space-y-2.5 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
+            {/* 1. Overview */}
             <div className="space-y-1">
               <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
-                Enterprise
+                Overview
               </div>
 
               <Link
                 to="/admin"
+                aria-current={isLauncherActive ? 'page' : undefined}
                 onMouseEnter={() => import('@/features/launcher').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isLauncherActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
+                className={getNavItemClass(isLauncherActive)}
               >
                 <Store size={15} className="shrink-0" />
-                <span>Store Launcher</span>
+                <span className="truncate">All Stores</span>
               </Link>
 
               <Link
-                to="/admin/staff"
-                onMouseEnter={() => import('@/features/staff').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isStaffActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
+                to={basePath}
+                aria-current={isDashboardActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/launcher').catch(() => {})}
+                className={getNavItemClass(isDashboardActive)}
               >
-                <Users size={15} className="shrink-0" />
-                <span>Staff Management</span>
+                <LayoutGrid size={15} className="shrink-0" />
+                <span className="truncate">Store Dashboard</span>
               </Link>
+            </div>
+
+            {/* 2. Billing & Sales */}
+            <div className="pt-2.5 border-t border-sidebar-border space-y-1">
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Billing &amp; Sales
+              </div>
 
               <Link
-                to="/admin/dealers"
-                onMouseEnter={() => import('@/features/dealers').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isDealersActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
+                to={`${basePath}/billing`}
+                aria-current={isBillingActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/billing').catch(() => {})}
+                className={getNavItemClass(isBillingActive)}
               >
-                <Building2 size={15} className="shrink-0" />
-                <span>Dealer</span>
+                <PlusCircle size={15} className="shrink-0" />
+                <span className="truncate">New Bill (POS)</span>
               </Link>
 
               <Link
                 to="/admin/invoices"
+                aria-current={isInvoicesActive ? 'page' : undefined}
                 onMouseEnter={() => import('@/features/billing').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  path === '/admin/invoices'
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
+                className={getNavItemClass(isInvoicesActive)}
               >
                 <Receipt size={15} className="shrink-0" />
-                <span>All Bills</span>
+                <span className="truncate">All Bills &amp; Invoices</span>
+              </Link>
+            </div>
+
+            {/* 3. Stock */}
+            <div className="pt-2.5 border-t border-sidebar-border space-y-1">
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Stock
+              </div>
+
+              <Link
+                to={`${basePath}/inventory`}
+                aria-current={isInventoryActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/inventory').catch(() => {})}
+                className={getNavItemClass(isInventoryActive)}
+              >
+                <Package size={15} className="shrink-0" />
+                <span className="truncate">Products &amp; Stock</span>
+              </Link>
+
+              <Link
+                to={`${basePath}/serials`}
+                aria-current={isSerialsActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/inventory').catch(() => {})}
+                className={getNavItemClass(isSerialsActive)}
+              >
+                <Barcode size={15} className="shrink-0" />
+                <span className="truncate">Serials &amp; IMEI</span>
+              </Link>
+            </div>
+
+            {/* 4. Business & Team */}
+            <div className="pt-2.5 border-t border-sidebar-border space-y-1">
+              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                Business &amp; Team
+              </div>
+
+              <Link
+                to="/admin/dealers"
+                aria-current={isDealersActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/dealers').catch(() => {})}
+                className={getNavItemClass(isDealersActive)}
+              >
+                <Building2 size={15} className="shrink-0" />
+                <span className="truncate">Dealers &amp; Purchases</span>
+              </Link>
+
+              <Link
+                to="/admin/staff"
+                aria-current={isStaffActive ? 'page' : undefined}
+                onMouseEnter={() => import('@/features/staff').catch(() => {})}
+                className={getNavItemClass(isStaffActive)}
+              >
+                <Users size={15} className="shrink-0" />
+                <span className="truncate">Staff &amp; Payroll</span>
               </Link>
 
               <Link
                 to="/admin/reports"
+                aria-current={isReportsActive ? 'page' : undefined}
                 onMouseEnter={() => import('@/features/reports').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isReportsActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
+                className={getNavItemClass(isReportsActive)}
               >
                 <BarChart3 size={15} className="shrink-0" />
-                <span>Reports &amp; P&amp;L</span>
-              </Link>
-            </div>
-
-            {/* Store-Specific Workspace Navigation - Always visible for 100% consistent sidebar */}
-            <div className="pt-3 mt-3 border-t border-sidebar-border space-y-1">
-              <div className="px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-muted truncate">
-                {activeStoreName}
-              </div>
-
-              {/* 1. Dashboard */}
-              <Link
-                to={basePath}
-                onMouseEnter={() => import('@/features/launcher').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isDashboardActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
-              >
-                <LayoutGrid size={15} className="shrink-0" />
-                <span>Dashboard</span>
-              </Link>
-
-              {/* 2. Sales Billing */}
-              <Link
-                to={`${basePath}/billing`}
-                onMouseEnter={() => import('@/features/billing').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isBillingActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
-              >
-                <CreditCard size={15} className="shrink-0" />
-                <span>Sales Billing</span>
-              </Link>
-
-              {/* 3. Stock & Inventory */}
-              <Link
-                to={`${basePath}/inventory`}
-                onMouseEnter={() => import('@/features/inventory').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isInventoryActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
-              >
-                <Package size={15} className="shrink-0" />
-                <span>Stock & Inventory</span>
-              </Link>
-
-              {/* 4. Serial Numbers */}
-              <Link
-                to={`${basePath}/serials`}
-                onMouseEnter={() => import('@/features/inventory').catch(() => {})}
-                className={cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-xs transition-colors',
-                  isSerialsActive
-                    ? 'bg-sidebar-active text-sidebar-active-fg font-semibold border border-border shadow-2xs'
-                    : 'text-sidebar-text hover:text-sidebar-text-hover hover:bg-sidebar-surface font-medium'
-                )}
-              >
-                <Barcode size={15} className="shrink-0" />
-                <span>Serial Number</span>
+                <span className="truncate">Reports &amp; Profit</span>
               </Link>
             </div>
           </nav>
@@ -501,7 +486,7 @@ export function AdminConsoleLayout() {
                       className="flex items-center gap-2.5 px-3.5 py-2 text-xs text-text hover:bg-surface-subtle transition-colors"
                     >
                       <Store size={14} className="text-muted" />
-                      <span>Store Launcher</span>
+                      <span>All Stores</span>
                     </Link>
 
                     <Link
