@@ -324,7 +324,6 @@ export function POSPage() {
       }
 
       setErrorMessage('');
-      toast.success('Added to bill', product.name);
       scrollToBillItems();
       return;
     }
@@ -384,7 +383,6 @@ export function POSPage() {
     setIsUnitSelectorOpen(false);
     setPendingProduct(null);
     setErrorMessage('');
-    toast.success('Added to bill', product.name);
     scrollToBillItems();
   }
 

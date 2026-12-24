@@ -29,6 +29,7 @@ import {
   Phone,
   MapPin,
   History,
+  Send,
 } from 'lucide-react';
 
 export const InvoiceCard = memo(function InvoiceCard({
@@ -38,6 +39,7 @@ export const InvoiceCard = memo(function InvoiceCard({
   onViewHistory,
   onEdit,
   onWhatsApp,
+  onSendPdf,
   onCollect,
   onReturn,
 }) {
@@ -318,6 +320,17 @@ export const InvoiceCard = memo(function InvoiceCard({
             <Printer size={13} className="shrink-0" />
             <span>Print</span>
           </RecordCardAction>
+
+          {onSendPdf && (
+            <RecordCardAction
+              variant="sage"
+              onClick={() => onSendPdf(inv)}
+              title="Generate & Send Invoice PDF to Customer"
+            >
+              <Send size={13} className="shrink-0" />
+              <span>Send PDF</span>
+            </RecordCardAction>
+          )}
 
           <RecordCardAction
             variant="sage"

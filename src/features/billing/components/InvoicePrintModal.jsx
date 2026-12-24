@@ -5,7 +5,9 @@ import { formatCurrency, formatDate, amountToWords, toTitleCase } from '@/shared
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/scrollLock';
 import { cn } from '@/shared/lib/cn';
 import { SITE } from '@/shared/lib/site';
-import { Printer, X } from 'lucide-react';
+import { useToast } from '@/components/ui/ToastProvider';
+import { downloadInvoicePdf, shareOrSendInvoicePdf } from '../lib/generateInvoicePdf';
+import { Download, Printer, Send, X } from 'lucide-react';
 
 /**
  * Resolves standard or item-specific warranty coverage text
@@ -43,6 +45,9 @@ function resolveItemWarranty(item) {
  * and comprehensive warranty & statutory GST Rule 46 compliance.
  */
 export function InvoicePrintModal({ isOpen, onClose, invoiceDetail }) {
+  const toast = useToast();
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isSendingPdf, setIsSendingPdf] = useState(false);
   const [printPortalNode] = useState(() => {
     if (typeof document === 'undefined') return null;
     let portal = document.getElementById('print-portal');
@@ -84,7 +89,6 @@ export function InvoicePrintModal({ isOpen, onClose, invoiceDetail }) {
   const balanceDue = Math.round(Math.max(grandTotal - totalPaid, 0));
 
   const gstin = store.gstin || SITE.gstin;
-  const pan = gstin && gstin.length >= 12 ? gstin.substring(2, 12) : null;
 
   const isReturned = invoiceDetail.status === 'returned';
   const isPartReturned = invoiceDetail.status === 'partially_returned';
@@ -169,101 +173,121 @@ We appreciate your business and look forward to serving you again!`;
     window.open(url, '_blank', 'noopener,noreferrer');
   }
 
+  async function handleDownloadPdf() {
+    if (isExportingPdf) return;
+    setIsExportingPdf(true);
+    try {
+      const filename = await downloadInvoicePdf(invoiceDetail);
+      toast.success('PDF downloaded', filename);
+    } catch (err) {
+      console.error('Failed to generate PDF:', err);
+      toast.error('PDF failed', 'Could not generate invoice PDF.');
+    } finally {
+      setIsExportingPdf(false);
+    }
+  }
+
+  async function handleSendPdf() {
+    if (isSendingPdf) return;
+    setIsSendingPdf(true);
+    try {
+      await shareOrSendInvoicePdf(invoiceDetail, {
+        onShared: () => toast.success('PDF shared', `#${invoiceDetail.invoice_number}`),
+        onFallbackDownload: () =>
+          toast.info('PDF downloaded', 'Attach the PDF in WhatsApp chat.', { duration: 4500 }),
+      });
+    } catch (err) {
+      console.error('Failed to send PDF:', err);
+      toast.error('Send PDF failed', 'Could not share invoice PDF.');
+    } finally {
+      setIsSendingPdf(false);
+    }
+  }
+
   /* ------------------------------------------------------------- */
   /* PRINTABLE DOCUMENT NODE                                       */
   /* ------------------------------------------------------------- */
   const invoiceDocumentNode = (
     <div className="bill-container-normal p-6 sm:p-8 bg-white text-slate-900 font-sans text-[11px] leading-relaxed">
-      {/* 1. Clean Classic Masthead with Brand Designation */}
-      <div className="flex flex-col sm:flex-row justify-between items-start pb-4 border-b-2 border-slate-900 gap-3">
-        {/* Left: Star Enterprises Brand Identity (Clean Classic Typography) */}
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="font-serif tracking-tight text-2xl font-extrabold text-slate-950 uppercase">
-              STAR ENTERPRISES
-            </span>
-            <span className="text-[10px] font-mono font-bold tracking-widest text-slate-500 border-l border-slate-300 pl-2 uppercase">
+      {/* 1. Branded Green Masthead with Star Enterprises Logo */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-4 border-b-2 border-accent gap-3">
+        {/* Left: Star Enterprises Logo & Store Identity */}
+        <div className="space-y-1">
+          <img
+            src="/images/Star%20logo%20transparent.png"
+            alt="Star Enterprises"
+            className="h-11 sm:h-12 w-auto object-contain object-left block"
+          />
+          <div className="flex flex-wrap items-center gap-x-2 text-xs font-bold text-accent tracking-wide">
+            <span>{toTitleCase(store.name || 'Star Furniture & Electronics')}</span>
+            <span className="text-[9.5px] font-mono font-semibold tracking-widest text-brand-sage uppercase border-l border-brand-sage-border pl-2">
               EST. 2013
             </span>
-          </div>
-          <div className="text-xs font-bold text-slate-800 tracking-wide mt-0.5">
-            {store.name || 'Star Furniture & Electronics'}
           </div>
           <div className="text-[10px] text-slate-600 font-medium">
             Consumer Electronics • Furniture • Mobiles • Smart Appliances
           </div>
         </div>
 
-        {/* Right: Legal Tax Invoice Designation */}
+        {/* Right: Clean Invoice Title */}
         <div className="text-left sm:text-right">
-          <div className="inline-block px-2.5 py-0.5 rounded border border-slate-900 bg-slate-900 text-white font-mono text-[9.5px] uppercase tracking-wider font-semibold">
+          <div className="inline-block px-2.5 py-0.5 rounded border border-accent bg-accent text-white font-mono text-[9.5px] uppercase tracking-wider font-semibold">
             Original For Recipient
           </div>
-          <div className="text-lg font-extrabold tracking-tight uppercase text-slate-950 mt-1">
+          <div className="text-lg font-extrabold tracking-tight uppercase text-accent mt-1.5">
             GST TAX INVOICE
           </div>
-          <div className="text-[10px] text-slate-600 font-medium">
-            Issued under Rule 46 of CGST Rules, 2017
-          </div>
-          <div className="text-[10px] text-slate-500 font-mono">
-            Place of Supply: Maharashtra (State Code 27)
+          <div className="text-[10px] text-slate-600 font-mono">
+            Maharashtra (State Code: 27)
           </div>
         </div>
       </div>
 
-      {/* 2. Business Entity Cards (Billed By vs Billed To) */}
-      <div className="grid grid-cols-2 gap-4 py-3 border-b border-slate-900 text-[11px]">
-        {/* Supplier / Seller (Billed By) */}
-        <div className="space-y-0.5 pr-3 border-r border-slate-300">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Billed By / Supplier (Consignor):
+      {/* 2. Billed By vs Billed To (Clean Customer-Facing Details Only) */}
+      <div className="grid grid-cols-2 gap-4 py-3 text-[11px]">
+        {/* Supplier / Seller */}
+        <div className="space-y-0.5 pr-3 border-r border-accent/20">
+          <div className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage">
+            Billed By
           </div>
           <div className="font-bold text-sm tracking-wide text-slate-950">
             {toTitleCase(store.name || 'STAR ENTERPRISES')}
           </div>
-          <div className="text-slate-800">
+          <div className="text-slate-700">
             {toTitleCase(store.address_line1 || 'Khadka Road, Near Reliance Smart Bazar')}, {toTitleCase(store.city || SITE.city)}
             {store.pincode ? ` - ${store.pincode}` : ` - ${SITE.pincode}`}
           </div>
-          <div className="flex flex-wrap gap-x-3 text-slate-700">
-            <div>
-              <span className="font-semibold text-slate-900">GSTIN:</span>{' '}
-              <span className="font-mono font-bold">{gstin}</span>
-            </div>
-            {pan && (
-              <div>
-                <span className="font-semibold text-slate-900">PAN:</span>{' '}
-                <span className="font-mono font-bold">{pan}</span>
-              </div>
-            )}
+          <div className="text-slate-700">
+            <span className="font-semibold text-slate-900">GSTIN:</span>{' '}
+            <span className="font-mono font-bold text-accent">{gstin}</span>
           </div>
           <div className="flex flex-wrap gap-x-3 text-slate-700">
-            <div>
-              <span className="font-semibold text-slate-900">State:</span> Maharashtra (Code: 27)
-            </div>
             <div>
               <span className="font-semibold text-slate-900">Phone:</span>{' '}
               <span className="font-mono">{store.phone || SITE.displayPhone}</span>
             </div>
+            <div>
+              <span className="font-semibold text-slate-900">State:</span> Maharashtra (27)
+            </div>
           </div>
           {store.email && (
-            <div>
+            <div className="text-slate-700">
               <span className="font-semibold text-slate-900">Email:</span> {store.email}
             </div>
           )}
         </div>
 
-        {/* Recipient / Customer (Billed To) */}
+        {/* Recipient / Customer */}
         <div className="space-y-0.5 pl-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-            Details of Receiver / Billed To:
+          <div className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage">
+            Billed To
           </div>
           <div className="font-bold text-sm tracking-wide text-slate-950">
             {toTitleCase(invoiceDetail.customer_name || 'Walk-in Customer')}
           </div>
           {invoiceDetail.customer_phone && (
-            <div>
-              <span className="font-semibold text-slate-900">Mobile Phone:</span>{' '}
+            <div className="text-slate-700">
+              <span className="font-semibold text-slate-900">Mobile:</span>{' '}
               <span className="font-mono">{invoiceDetail.customer_phone}</span>
             </div>
           )}
@@ -275,37 +299,34 @@ We appreciate your business and look forward to serving you again!`;
                 .join(', ')}
             </div>
           )}
-          <div>
-            <span className="font-semibold text-slate-900">Customer GSTIN:</span>{' '}
-            <span className="font-mono font-bold">
-              {invoiceDetail.customer_gstin || 'Consumer / Unregistered Person'}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-x-3 text-slate-700">
-            <div>
-              <span className="font-semibold text-slate-900">State of Supply:</span> Maharashtra (Code: 27)
+          {invoiceDetail.customer_gstin && (
+            <div className="text-slate-700">
+              <span className="font-semibold text-slate-900">GSTIN:</span>{' '}
+              <span className="font-mono font-bold text-accent">
+                {invoiceDetail.customer_gstin.toUpperCase()}
+              </span>
             </div>
-            <div>
-              <span className="font-semibold text-slate-900">Counter Sale:</span> Walk-in Handover
-            </div>
+          )}
+          <div className="text-slate-700">
+            <span className="font-semibold text-slate-900">Place of Supply:</span> Maharashtra (27)
           </div>
         </div>
       </div>
 
-      {/* 3. Invoice Metadata Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 py-2.5 px-3 border-b border-slate-900 text-[11px] bg-slate-50/90">
+      {/* 3. Rounded Invoice Metadata Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 py-2.5 px-3.5 rounded-lg border border-accent/25 mb-3.5 text-[11px] bg-brand-sage-subtle/50">
         <div>
-          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-            Tax Invoice Number:
+          <span className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage-text/80 block">
+            Invoice Number
           </span>
-          <span className="font-mono font-bold text-slate-950 text-xs">
+          <span className="font-mono font-bold text-accent text-xs">
             #{invoiceDetail.invoice_number}
           </span>
         </div>
 
         <div>
-          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-            Invoice Date & Time:
+          <span className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage-text/80 block">
+            Date & Time
           </span>
           <span className="font-semibold text-slate-950">
             {formatDate(invoiceDetail.created_at, true)}
@@ -313,17 +334,17 @@ We appreciate your business and look forward to serving you again!`;
         </div>
 
         <div>
-          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-            Financial Year & Terms:
+          <span className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage-text/80 block">
+            Financial Year
           </span>
-          <span className="font-medium text-slate-900">
-            FY {invoiceDetail.financial_year || '2026-27'} • RCM: No
+          <span className="font-semibold text-slate-950">
+            FY {invoiceDetail.financial_year || '2026-27'}
           </span>
         </div>
 
         <div>
-          <span className="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">
-            Settlement Status:
+          <span className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage-text/80 block">
+            Status
           </span>
           <span
             className={cn(
@@ -331,7 +352,7 @@ We appreciate your business and look forward to serving you again!`;
               isReturned || isPartReturned
                 ? 'bg-purple-100 text-purple-900 border-purple-400'
                 : balanceDue <= 0.01
-                ? 'bg-emerald-100 text-emerald-900 border-emerald-400'
+                ? 'bg-brand-sage-subtle text-brand-sage-text border-brand-sage-border'
                 : totalPaid > 0
                 ? 'bg-amber-100 text-amber-900 border-amber-400'
                 : 'bg-red-100 text-red-900 border-red-400'
@@ -342,29 +363,29 @@ We appreciate your business and look forward to serving you again!`;
               : isPartReturned
               ? 'PART RETURN'
               : balanceDue <= 0.01
-              ? 'PAID / SETTLED'
-              : `PARTIAL (${formatCurrency(balanceDue)} DUE)`}
+              ? 'PAID'
+              : `DUE (${formatCurrency(balanceDue)})`}
           </span>
         </div>
       </div>
 
-      {/* 4. Itemized Goods & Services Table */}
-      <div className="pt-3">
-        <table className="w-full border-collapse border border-slate-900 text-[10.5px]">
+      {/* 4. Unified Smoothly Rounded Invoice Card (fills full A4 height cleanly) */}
+      <div className="flex-1 flex flex-col rounded-lg overflow-hidden border border-accent/25 bg-white">
+        <table className="w-full flex-1 border-collapse text-[10.5px]">
           <thead>
-            <tr className="bg-slate-100 border-b border-slate-900 text-center font-bold text-slate-900">
-              <th className="border border-slate-900 p-2 w-8">#</th>
-              <th className="border border-slate-900 p-2 text-left">Description of Goods & Services</th>
-              <th className="border border-slate-900 p-2 w-16 text-center">HSN/SAC</th>
-              <th className="border border-slate-900 p-2 w-10 text-center">Qty</th>
-              <th className="border border-slate-900 p-2 w-20 text-right">Unit Rate (₹)</th>
-              <th className="border border-slate-900 p-2 w-20 text-right">Taxable (₹)</th>
-              <th className="border border-slate-900 p-2 w-18 text-right">CGST</th>
-              <th className="border border-slate-900 p-2 w-18 text-right">SGST</th>
-              <th className="border border-slate-900 p-2 w-24 text-right">Total (₹)</th>
+            <tr className="bg-accent border-b border-accent text-center font-semibold text-white">
+              <th className="border-r border-white/15 p-2 w-8">#</th>
+              <th className="border-r border-white/15 p-2 text-left">Description of Goods</th>
+              <th className="border-r border-white/15 p-2 w-16 text-center">HSN</th>
+              <th className="border-r border-white/15 p-2 w-10 text-center">Qty</th>
+              <th className="border-r border-white/15 p-2 w-20 text-right">Rate</th>
+              <th className="border-r border-white/15 p-2 w-20 text-right">Taxable</th>
+              <th className="border-r border-white/15 p-2 w-18 text-right">CGST</th>
+              <th className="border-r border-white/15 p-2 w-18 text-right">SGST</th>
+              <th className="p-2 w-24 text-right">Total</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="align-top">
             {items.map((item, idx) => {
               const qty = Number(item.quantity) || 1;
               const rate = Number(item.unit_price) || 0;
@@ -377,96 +398,107 @@ We appreciate your business and look forward to serving you again!`;
               const itemWarranty = resolveItemWarranty(item);
 
               return (
-                <tr key={idx} className="border-b border-slate-900">
-                  <td className="border border-slate-900 p-2 text-center text-slate-600">{idx + 1}</td>
-                  <td className="border border-slate-900 p-2">
-                    <div className="font-bold text-slate-950">{toTitleCase(item.item_name)}</div>
-                    <div className="text-[9.5px] font-mono text-slate-600 mt-0.5 flex flex-wrap items-center gap-x-2">
-                      {item.serial_number && <span>IMEI/Serial: {item.serial_number}</span>}
-                      {item.serial_number && <span>•</span>}
-                      <span className="text-slate-800 font-sans font-medium">
-                        Warranty: {itemWarranty}
-                      </span>
+                <tr key={idx} className="border-b border-accent/20">
+                  <td className="border-r border-accent/20 p-2 text-center text-slate-600">{idx + 1}</td>
+                  <td className="border-r border-accent/20 p-2">
+                    <div className="font-bold text-slate-950 leading-snug">{toTitleCase(item.item_name)}</div>
+                    {item.serial_number && (
+                      <div className="text-[9.5px] font-mono text-slate-600 mt-0.5 leading-snug whitespace-nowrap">
+                        Serial / IMEI: {item.serial_number}
+                      </div>
+                    )}
+                    <div className="text-[9.5px] text-brand-sage-text font-sans font-semibold mt-0.5 leading-snug">
+                      Warranty: {itemWarranty}
                     </div>
                   </td>
-                  <td className="border border-slate-900 p-2 text-center font-mono text-slate-700">
+                  <td className="border-r border-accent/20 p-2 text-center font-mono text-slate-700">
                     {item.hsn_code || '8517'}
                   </td>
-                  <td className="border border-slate-900 p-2 text-center font-semibold text-slate-950">
+                  <td className="border-r border-accent/20 p-2 text-center font-semibold text-slate-950">
                     {qty}
                   </td>
-                  <td className="border border-slate-900 p-2 text-right font-mono tabular-nums">
+                  <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums">
                     {formatCurrency(rate, true)}
                   </td>
-                  <td className="border border-slate-900 p-2 text-right font-mono tabular-nums">
+                  <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums">
                     {formatCurrency(taxable, true)}
                   </td>
-                  <td className="border border-slate-900 p-2 text-right font-mono tabular-nums text-[9.5px]">
+                  <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums text-[9.5px]">
                     <div>{formatCurrency(cgst, true)}</div>
                     <div className="text-slate-500 font-sans">{halfRate}%</div>
                   </td>
-                  <td className="border border-slate-900 p-2 text-right font-mono tabular-nums text-[9.5px]">
+                  <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums text-[9.5px]">
                     <div>{formatCurrency(sgst, true)}</div>
                     <div className="text-slate-500 font-sans">{halfRate}%</div>
                   </td>
-                  <td className="border border-slate-900 p-2 text-right font-bold font-mono tabular-nums text-slate-950">
+                  <td className="p-2 text-right font-bold font-mono tabular-nums text-accent">
                     {formatCurrency(total, true)}
                   </td>
                 </tr>
               );
             })}
+            {/* A4 full-height spacer row keeping continuous vertical gridlines down to TOTAL */}
+            <tr aria-hidden="true" className="h-full">
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td className="border-r border-accent/20" />
+              <td />
+            </tr>
           </tbody>
           <tfoot>
-            <tr className="bg-slate-50 border-t-2 border-slate-900 font-bold text-slate-950">
-              <td colSpan={3} className="border border-slate-900 p-2 text-right uppercase tracking-wider text-[10px]">
-                Total Summary:
+            <tr className="bg-brand-sage-subtle/50 border-t border-b border-accent/25 font-bold text-accent">
+              <td colSpan={3} className="border-r border-accent/20 p-2 text-right uppercase tracking-wider text-[10px]">
+                TOTAL:
               </td>
-              <td className="border border-slate-900 p-2 text-center font-mono">
+              <td className="border-r border-accent/20 p-2 text-center font-mono">
                 {items.reduce((acc, it) => acc + (Number(it.quantity) || 1), 0)}
               </td>
-              <td className="border border-slate-900 p-2" />
-              <td className="border border-slate-900 p-2 text-right font-mono tabular-nums">
+              <td className="border-r border-accent/20 p-2" />
+              <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums">
                 {formatCurrency(subtotal, true)}
               </td>
-              <td className="border border-slate-900 p-2 text-right font-mono tabular-nums">
+              <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums">
                 {formatCurrency(cgstAmount, true)}
               </td>
-              <td className="border border-slate-900 p-2 text-right font-mono tabular-nums">
+              <td className="border-r border-accent/20 p-2 text-right font-mono tabular-nums">
                 {formatCurrency(sgstAmount, true)}
               </td>
-              <td className="border border-slate-900 p-2 text-right font-mono tabular-nums text-sm font-extrabold">
+              <td className="p-2 text-right font-mono tabular-nums text-sm font-extrabold">
                 {formatCurrency(grandTotal, true)}
               </td>
             </tr>
           </tfoot>
         </table>
-      </div>
 
-      {/* 5. Financial Ledger & Warranty (Left 7 Cols) vs Totals (Right 5 Cols) */}
-      <div className="grid grid-cols-12 border border-t-0 border-slate-900 text-[11px]">
-        {/* Left: Words, Payments, Returns, Warranty Coverage Card */}
-        <div className="col-span-7 p-3 border-r border-slate-900 space-y-3">
+        {/* 5. Amount Words, Payment & Warranty (Left 7 Cols) vs Totals (Right 5 Cols) */}
+        <div className="grid grid-cols-12 border-b border-accent/25 text-[11px]">
+          {/* Left: Words, Payments, Returns, Warranty Coverage */}
+          <div className="col-span-7 p-3 border-r border-accent/20 space-y-3">
           <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              Invoice Amount in Words:
+            <div className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage">
+              Amount in Words
             </div>
             <div className="font-semibold text-slate-950 italic pt-0.5 text-xs">
               {amountToWords(grandTotal)}
             </div>
           </div>
 
-          {/* Payment Method Breakdown */}
-          <div className="pt-2 border-t border-slate-200">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 pb-1">
-              Payment & Settlement Breakdown:
+          {/* Payment Breakdown */}
+          <div className="pt-2 border-t border-accent/15">
+            <div className="text-[9.5px] font-bold uppercase tracking-wider text-brand-sage pb-1">
+              Payment Details
             </div>
             {payments.length > 0 ? (
               <div className="space-y-0.5">
                 {payments.map((p, i) => (
                   <div key={i} className="flex justify-between font-mono text-slate-800 text-[10.5px]">
                     <span>
-                      Received via <strong className="uppercase font-sans font-bold">{p.payment_method}</strong>
-                      {p.reference_number ? ` (Ref: ${p.reference_number})` : ''}
+                      Paid via <strong className="uppercase font-sans font-bold">{p.payment_method}</strong>
                     </span>
                     <span className="font-bold">{formatCurrency(p.amount, true)}</span>
                   </div>
@@ -474,31 +506,23 @@ We appreciate your business and look forward to serving you again!`;
               </div>
             ) : (
               <div className="text-red-700 font-semibold text-xs">
-                Payment Pending (100% Credit / Udhaar)
+                Payment Pending
               </div>
             )}
           </div>
 
-          {/* Return & Deduction Telemetry (if returns exist) */}
+          {/* Return Summary (if returns exist) */}
           {returns.length > 0 && (
-            <div className="pt-2 border-t border-slate-200 text-[10px]">
+            <div className="pt-2 border-t border-accent/15 text-[10px]">
               <div className="text-[9.5px] font-bold uppercase tracking-wider text-purple-900 pb-1">
-                Sales Return & Deduction Telemetry:
+                Return Summary
               </div>
               <div className="space-y-1">
                 {returns.map((ret) => (
                   <div key={ret.id} className="p-1.5 rounded bg-purple-50/70 border border-purple-200 font-mono text-[10px]">
                     <div className="flex justify-between font-bold text-slate-950">
-                      <span>Voucher #{ret.return_number}</span>
-                      <span>Net Refund: {formatCurrency(ret.refund_amount, true)}</span>
-                    </div>
-                    <div className="text-slate-600 font-sans mt-0.5 flex items-center justify-between">
-                      <span>Gross Value: {formatCurrency(ret.gross_amount || ret.refund_amount, true)}</span>
-                      {Number(ret.deduction_amount) > 0 && (
-                        <span className="text-amber-800 font-semibold font-mono">
-                          Less Deduction ({ret.deduction_reason || 'Fee'}): -{formatCurrency(ret.deduction_amount, true)}
-                        </span>
-                      )}
+                      <span>#{ret.return_number}</span>
+                      <span>Refund: {formatCurrency(ret.refund_amount, true)}</span>
                     </div>
                   </div>
                 ))}
@@ -506,14 +530,14 @@ We appreciate your business and look forward to serving you again!`;
             </div>
           )}
 
-          {/* Official Warranty & Guarantee Coverage Card */}
-          <div className="pt-2 border-t border-slate-200 p-2.5 rounded border border-slate-200 bg-slate-50/70 space-y-1.5 text-[10.5px]">
-            <div className="flex items-center justify-between">
-              <span className="font-bold uppercase tracking-wider text-slate-900 text-[10px]">
-                Product Warranty & Assurance Coverage:
+          {/* Product Warranty Coverage */}
+          <div className="p-2.5 rounded border border-brand-sage-border bg-brand-sage-subtle/50 space-y-1.5 text-[10.5px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold uppercase tracking-wider text-accent text-[9.5px]">
+                Warranty Coverage
               </span>
-              <span className="text-[9px] font-mono font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded border border-emerald-300">
-                100% GENUINE WARRANTY
+              <span className="text-[9px] font-mono font-bold text-brand-sage-text bg-brand-sage-subtle px-2 py-0.5 rounded border border-brand-sage-border">
+                GENUINE WARRANTY
               </span>
             </div>
 
@@ -521,18 +545,17 @@ We appreciate your business and look forward to serving you again!`;
               {items.map((it, idx) => (
                 <div key={idx} className="flex justify-between items-baseline font-mono text-[10px]">
                   <span className="font-sans font-medium text-slate-900 truncate max-w-60">
-                    {it.item_name}
+                    {toTitleCase(it.item_name)}
                   </span>
-                  <span className="font-bold text-slate-950 shrink-0 ml-2">
+                  <span className="font-bold text-accent shrink-0 ml-2">
                     {resolveItemWarranty(it)}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="text-[9px] text-slate-500 pt-1 border-t border-slate-200 flex items-center justify-between">
-              <span>Warranty Active From: {formatDate(invoiceDetail.created_at, false)}</span>
-              <span>Store Support: {store.phone || SITE.displayPhone}</span>
+            <div className="text-[9px] text-slate-600 pt-1 border-t border-brand-sage-border/60">
+              Valid from {formatDate(invoiceDetail.created_at, false)}
             </div>
           </div>
         </div>
@@ -546,31 +569,31 @@ We appreciate your business and look forward to serving you again!`;
 
           {discountAmount > 0 && (
             <div className="flex justify-between text-slate-700">
-              <span>Trade Discount:</span>
-              <span className="font-mono tabular-nums text-emerald-700">
+              <span>Discount:</span>
+              <span className="font-mono tabular-nums text-brand-sage">
                 -{formatCurrency(discountAmount, true)}
               </span>
             </div>
           )}
 
           <div className="flex justify-between text-slate-700">
-            <span>Central GST (CGST):</span>
+            <span>CGST:</span>
             <span className="font-mono tabular-nums">{formatCurrency(cgstAmount, true)}</span>
           </div>
 
           <div className="flex justify-between text-slate-700">
-            <span>State GST (SGST):</span>
+            <span>SGST:</span>
             <span className="font-mono tabular-nums">{formatCurrency(sgstAmount, true)}</span>
           </div>
 
           {igstAmount > 0 && (
             <div className="flex justify-between text-slate-700">
-              <span>Integrated GST (IGST):</span>
+              <span>IGST:</span>
               <span className="font-mono tabular-nums">{formatCurrency(igstAmount, true)}</span>
             </div>
           )}
 
-          <div className="flex justify-between font-bold text-base pt-1.5 border-t-2 border-slate-900 text-slate-950">
+          <div className="flex justify-between font-bold text-base pt-1.5 border-t-2 border-accent text-accent">
             <span>Grand Total:</span>
             <span className="font-mono tabular-nums font-extrabold">{formatCurrency(grandTotal, true)}</span>
           </div>
@@ -582,54 +605,58 @@ We appreciate your business and look forward to serving you again!`;
             </span>
           </div>
 
-          <div className="flex justify-between font-bold text-xs pt-1 border-t border-slate-300">
+          <div className="flex justify-between font-bold text-xs pt-1 border-t border-accent/25">
             <span>Balance Due:</span>
             <span
               className={cn(
                 'font-mono tabular-nums',
-                balanceDue > 0 ? 'text-red-700 text-sm' : 'text-emerald-700'
+                balanceDue > 0 ? 'text-red-700 text-sm' : 'text-brand-sage'
               )}
             >
-              {balanceDue > 0 ? formatCurrency(balanceDue, true) : '₹0 (Fully Settled)'}
+              {balanceDue > 0 ? formatCurrency(balanceDue, true) : '₹0 (Settled)'}
             </span>
           </div>
         </div>
       </div>
 
-      {/* 6. Legal Terms & Symmetrical Dual Signatures */}
-      <div className="grid grid-cols-2 border border-t-0 border-slate-900 p-3 text-[10px]">
-        {/* Left: Terms and Customer Acknowledgment */}
-        <div className="space-y-1.5 pr-3 border-r border-slate-300">
-          <div className="font-bold uppercase tracking-wider text-slate-900">Terms & Conditions:</div>
-          <ol className="list-decimal pl-3 space-y-0.5 text-slate-600 leading-snug">
-            <li>Goods once sold will not be returned or exchanged without original tax invoice.</li>
-            <li>Warranty on electronics and mobiles is handled directly by authorized brand service centres.</li>
-            <li>Star Enterprises is not liable for data loss or physical/liquid damage post delivery.</li>
-            <li>All disputes subject to Bhusawal jurisdiction only.</li>
-          </ol>
-          <div className="pt-6">
-            <div className="border-t border-slate-400 w-44 pt-1 text-center text-slate-700 font-medium">
-              Customer / Receiver Signature
+        {/* 6. Terms & Dual Signatures (anchored at bottom of A4 card) */}
+        <div className="mt-auto grid grid-cols-2 p-3.5 text-[10px]">
+          <div className="space-y-1.5 pr-3 border-r border-accent/20">
+            <div className="font-bold uppercase tracking-wider text-accent">TERMS & CONDITIONS:</div>
+            <ol className="list-decimal pl-3 space-y-0.5 text-slate-600 leading-snug">
+              <li>Goods once sold will not be returned or exchanged without original invoice.</li>
+              <li>Warranty on electronics and mobiles is handled by authorized brand service centres.</li>
+              <li>Star Enterprises is not liable for data loss or physical/liquid damage post delivery.</li>
+              <li>All disputes subject to Bhusawal jurisdiction only.</li>
+            </ol>
+            <div className="pt-8">
+              <div className="border-t border-accent/30 w-44 pt-1 text-center text-slate-700 font-medium">
+                Customer Signature
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Right: Seller Authorized Signatory */}
-        <div className="flex flex-col justify-between items-end pl-3 text-right">
-          <div>
-            <div className="font-semibold text-slate-800">
-              For <span className="font-bold text-slate-950">{store.name || 'STAR ENTERPRISES'}</span>
+          <div className="flex flex-col justify-between items-end pl-3 text-right">
+            <div>
+              <div className="font-semibold text-slate-800">
+                For <span className="font-bold text-accent">{toTitleCase(store.name || 'Star Enterprises')}</span>
+              </div>
+              <div className="text-[9px] text-slate-500 font-mono mt-0.5">
+                Authorized Signatory & Seal
+              </div>
             </div>
-            <div className="text-[9px] text-slate-500 font-mono mt-0.5">
-              Authorized Signatory & Seal
-            </div>
-          </div>
-          <div className="pt-10">
-            <div className="border-t border-slate-900 w-44 pt-1 text-center font-bold text-slate-950">
-              Authorized Signatory
+            <div className="pt-12">
+              <div className="border-t border-accent w-44 pt-1 text-center font-bold text-accent">
+                Authorized Signatory
+              </div>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Subtle Full-A4 Footer Line */}
+      <div className="pt-2.5 text-center text-[9.5px] text-slate-500 font-medium">
+        Thank you for shopping with {toTitleCase(store.name || 'Star Enterprises')} • Computer-generated GST Tax Invoice
       </div>
     </div>
   );
@@ -686,12 +713,35 @@ We appreciate your business and look forward to serving you again!`;
             <div className="text-xs text-muted">
               Official Indian GST Tax Invoice • Formatted for standard A4 paper and PDF export.
             </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" onClick={onClose}>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={onClose}>
                 Close
               </Button>
               <Button
                 variant="outline"
+                size="sm"
+                pending={isExportingPdf}
+                onClick={handleDownloadPdf}
+                className="gap-1.5"
+                title="Download A4 Invoice PDF"
+              >
+                <Download size={14} />
+                <span>PDF</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                pending={isSendingPdf}
+                onClick={handleSendPdf}
+                className="gap-1.5 text-brand-sage-text border-brand-sage-border bg-brand-sage-subtle/60 hover:bg-brand-sage-subtle"
+                title="Send Invoice PDF to Customer"
+              >
+                <Send size={14} />
+                <span>Send PDF</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 onClick={handleShareWhatsApp}
                 className={cn(
                   'gap-1.5 cursor-pointer font-medium',
@@ -705,11 +755,11 @@ We appreciate your business and look forward to serving you again!`;
                     : 'Send Invoice on WhatsApp'
                 }
               >
-                <WhatsAppIcon size={15} />
+                <WhatsAppIcon size={14} />
                 <span>{balanceDue > 0.01 ? 'Remind on WhatsApp' : 'WhatsApp'}</span>
               </Button>
-              <Button variant="solid" onClick={handlePrint} className="gap-1.5">
-                <Printer size={15} />
+              <Button variant="solid" size="sm" onClick={handlePrint} className="gap-1.5">
+                <Printer size={14} />
                 <span>Print Invoice</span>
               </Button>
             </div>

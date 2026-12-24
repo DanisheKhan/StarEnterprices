@@ -135,8 +135,11 @@
 .bill-container-normal {
   width: 100%;
   max-width: 100%;
+  min-height: 265mm;
   margin: 0 auto;
   padding: 0;
+  display: flex;
+  flex-direction: column;
   font-family: var(--font, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   font-size: 11.5px;
   line-height: 1.35;
@@ -144,6 +147,12 @@
   background-color: #FFFFFF;
   page-break-inside: avoid;
   break-inside: avoid;
+}
+
+@media print {
+  .bill-container-normal {
+    min-height: 279mm !important;
+  }
 }
 
 /* Modal and preview layout helpers */

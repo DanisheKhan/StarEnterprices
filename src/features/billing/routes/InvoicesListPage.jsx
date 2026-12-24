@@ -21,6 +21,9 @@ import { CollectPaymentModal } from '../components/CollectPaymentModal';
 import { ReturnProductModal } from '../components/ReturnProductModal';
 import { InvoiceCard } from '../components/InvoiceCard';
 import { downloadBillingHistoryExcel } from '../lib/exportBillingHistory';
+import { shareOrSendInvoicePdf } from '../lib/generateInvoicePdf';
+import { getInvoiceDetail } from '../api/billing.api';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency, formatDate, toTitleCase } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -225,6 +228,22 @@ We appreciate your business and look forward to serving you again!`;
       : `https://wa.me/?text=${encoded}`;
 
     window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  const toast = useToast();
+
+  async function handleSendPdf(inv) {
+    try {
+      const detail = await getInvoiceDetail(inv.id);
+      await shareOrSendInvoicePdf(detail, {
+        onShared: () => toast.success('PDF shared', `#${inv.invoice_number}`),
+        onFallbackDownload: () =>
+          toast.info('PDF downloaded', 'Attach the PDF in WhatsApp chat.', { duration: 4500 }),
+      });
+    } catch (err) {
+      console.error('Failed to send invoice PDF:', err);
+      toast.error('PDF failed', 'Could not generate invoice PDF.');
+    }
   }
 
   return (
@@ -486,6 +505,7 @@ We appreciate your business and look forward to serving you again!`;
                 onViewHistory={(invoiceToInspect) => setHistoryInvoice(invoiceToInspect)}
                 onEdit={(id) => setEditingInvoiceId(id)}
                 onWhatsApp={(invoiceToShare) => handleSendWhatsApp(invoiceToShare)}
+                onSendPdf={(invoiceToPdf) => handleSendPdf(invoiceToPdf)}
                 onCollect={(invoiceToCollect) => setCollectingInvoice(invoiceToCollect)}
                 onReturn={(invoiceToReturn) => setReturningInvoice(invoiceToReturn)}
               />
@@ -507,6 +527,7 @@ We appreciate your business and look forward to serving you again!`;
                   onViewHistory={(invoiceToInspect) => setHistoryInvoice(invoiceToInspect)}
                   onEdit={(id) => setEditingInvoiceId(id)}
                   onWhatsApp={(invoiceToShare) => handleSendWhatsApp(invoiceToShare)}
+                  onSendPdf={(invoiceToPdf) => handleSendPdf(invoiceToPdf)}
                   onCollect={(invoiceToCollect) => setCollectingInvoice(invoiceToCollect)}
                   onReturn={(invoiceToReturn) => setReturningInvoice(invoiceToReturn)}
                 />
