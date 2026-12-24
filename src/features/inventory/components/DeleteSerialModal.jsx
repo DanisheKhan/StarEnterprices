@@ -1,12 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui';
+import HoldButton from '@/components/ui/HoldButton';
 import { useRemoveSerializedUnit } from '../hooks/useInventory';
 import { getErrorMessage } from '@/shared/lib/errors';
-import { AlertCircle, AlertTriangle, Barcode, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Barcode, Check, Trash2 } from 'lucide-react';
 
 export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted }) {
   const [error, setError] = useState('');
+  const [tapHint, setTapHint] = useState(false);
   const removeMutation = useRemoveSerializedUnit();
+  const closeTimerRef = useRef(0);
+  const hintTimerRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(closeTimerRef.current);
+      clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   if (!isOpen || !unit) return null;
 
@@ -14,8 +25,15 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
   const sku = unit.products?.sku || '';
   const serial = unit.serial_number;
 
+  function handleTapHint() {
+    setTapHint(true);
+    clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setTapHint(false), 2000);
+  }
+
   async function handleDelete() {
     setError('');
+    setTapHint(false);
     try {
       await removeMutation.mutateAsync({
         unitId: unit.id,
@@ -24,8 +42,11 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         newStatus: 'retired',
         notes: 'Removed via serial numbers console',
       });
-      onDeleted?.(serial);
-      onClose();
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        onDeleted?.(serial);
+        onClose();
+      }, 650);
     } catch (err) {
       setError(getErrorMessage(err));
     }
@@ -62,24 +83,45 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
           </div>
         </div>
 
-        <div className="pt-3 border-t border-border flex items-center justify-end gap-2.5">
+        {tapHint && (
+          <p className="text-[11px] text-center font-medium text-danger animate-in fade-in duration-150">
+            Press and hold the button to confirm removal.
+          </p>
+        )}
+
+        <div className="pt-3 border-t border-border flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
             onClick={onClose}
             disabled={removeMutation.isPending}
-            className="px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer disabled:opacity-50"
+            className="h-9 px-4 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={handleDelete}
+
+          <HoldButton
+            size="sm"
+            radius={10}
+            holdTime={1400}
+            releaseTime={200}
+            resetAfter={1200}
+            pressScale={0.97}
+            wave
+            waveAmplitude={6}
+            glow
+            backgroundColor="#FEE2E2" // banned-ok: light danger tint matching bg-danger/10
+            fillColor="#DC2626" // banned-ok: matches --danger token
+            textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+            fillTextColor="#FFFFFF" // banned-ok: pure white contrast over danger fill
+            icon={<Trash2 size={14} />}
+            doneIcon={<Check size={14} />}
+            doneLabel="Removed"
             disabled={removeMutation.isPending}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-danger text-white hover:opacity-95 active:scale-[0.99] shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+            onHold={handleDelete}
+            onTap={handleTapHint}
           >
-            <Trash2 size={14} />
-            <span>{removeMutation.isPending ? 'Removing...' : 'Remove Serial'}</span>
-          </button>
+            Hold to remove
+          </HoldButton>
         </div>
       </div>
     </Modal>

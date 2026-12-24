@@ -11,6 +11,7 @@ import {
 import { useProducts, useProductUnits, findStoreUnitBySerial } from '@/features/inventory';
 import { usePlaceSale, useInvoiceDetail, useCustomerLookup } from '../hooks/useBilling';
 import { InvoicePrintModal } from '../components/InvoicePrintModal';
+import SlideCommit from '@/components/ui/SlideCommit';
 import { formatCurrency, formatIndianNumber, toTitleCase } from '@/shared/lib/format';
 import { isValidIndianPhone, isValidGstin, cleanPhone } from '@/shared/lib/validation';
 import { getErrorMessage } from '@/shared/lib/errors';
@@ -35,6 +36,9 @@ import {
   Coins,
   Receipt,
   FileCheck2,
+  Search,
+  X,
+  ArrowUp,
 } from 'lucide-react';
 
 const STEPS = [
@@ -42,6 +46,34 @@ const STEPS = [
   { id: 2, label: 'Customer Details', icon: User },
   { id: 3, label: 'Payment & Settlement', icon: Banknote },
 ];
+
+function ResponsiveSlideCommit(props) {
+  const containerRef = useRef(null);
+  const [sliderWidth, setSliderWidth] = useState(320);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return undefined;
+
+    const updateWidth = () => {
+      const next = Math.floor(el.getBoundingClientRect().width);
+      if (next > 0) setSliderWidth(Math.max(200, next));
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return (
+    <div ref={containerRef} className="w-full min-w-0 flex justify-center">
+      <SlideCommit {...props} width={sliderWidth} />
+    </div>
+  );
+}
 
 function ProductThumbnail({ imageUrl, sku, name }) {
   const [error, setError] = useState(false);
@@ -107,6 +139,51 @@ export function POSPage() {
   // Receipt Modal State
   const [completedInvoiceId, setCompletedInvoiceId] = useState(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [highlightBillItems, setHighlightBillItems] = useState(false);
+  const pendingRedirectRef = useRef(null);
+  const redirectTimerRef = useRef(0);
+  const scrollTimerRef = useRef(0);
+  const billItemsRef = useRef(null);
+  const searchContainerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(redirectTimerRef.current);
+      clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    function handleOutsideClick(e) {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target)) {
+        setIsSearchFocused(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  function scrollToBillItems() {
+    clearTimeout(scrollTimerRef.current);
+    setHighlightBillItems(true);
+    setIsSearchFocused(false);
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        billItemsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    });
+    scrollTimerRef.current = setTimeout(() => {
+      setHighlightBillItems(false);
+    }, 1400);
+  }
+
+  function scrollToSearch() {
+    searchContainerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+    }, 250);
+  }
 
   // Serial Unit Selector Modal State
   const [isUnitSelectorOpen, setIsUnitSelectorOpen] = useState(false);
@@ -204,6 +281,27 @@ export function POSPage() {
     });
   }, [products, deferredSearch, selectedCategory]);
 
+  // Quick category & product suggestions shown in the search dropdown
+  const suggestedCategories = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return categories.slice(0, 6);
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, search]);
+
+  const suggestedProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter(
+        (p) =>
+          p.name?.toLowerCase().includes(q) ||
+          p.sku?.toLowerCase().includes(q) ||
+          p.brands?.name?.toLowerCase().includes(q) ||
+          p.categories?.name?.toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+  }, [products, search]);
+
   // Add Product to Cart Handler (serial selector for serialized SKUs, direct qty for accessories/non-serialized)
   function handleAddProduct(product) {
     if (product.is_serialized === false) {
@@ -248,10 +346,11 @@ export function POSPage() {
       }
 
       setErrorMessage('');
-      searchInputRef.current?.focus();
+      scrollToBillItems();
       return;
     }
 
+    setIsSearchFocused(false);
     setUnitModalSearch('');
     setPendingProduct(product);
     setIsUnitSelectorOpen(true);
@@ -306,7 +405,7 @@ export function POSPage() {
     setIsUnitSelectorOpen(false);
     setPendingProduct(null);
     setErrorMessage('');
-    searchInputRef.current?.focus();
+    scrollToBillItems();
   }
 
   // Handle barcode scanner Enter key (supports scanning product SKU OR exact serial barcode directly)
@@ -440,69 +539,78 @@ export function POSPage() {
   // Complete Sale & Generate Invoice (Step 3 Final Submission)
   async function handleCompleteSale() {
     if (cart.length === 0) {
-      setErrorMessage('Please add at least one product to the invoice.');
-      return;
+      const msg = 'Please add at least one product to the invoice.';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (!customerName.trim()) {
-      setErrorMessage('Customer Name is mandatory. Please provide the customer name in Step 2.');
+      const msg = 'Customer Name is mandatory. Please provide the customer name in Step 2.';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (!isValidIndianPhone(customerPhone)) {
-      setErrorMessage('A valid 10-digit mobile number is mandatory (starts with 6-9).');
+      const msg = 'A valid 10-digit mobile number is mandatory (starts with 6-9).';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (!customerCity.trim()) {
-      setErrorMessage('Customer City is mandatory. Please provide the city in Step 2.');
+      const msg = 'Customer City is mandatory. Please provide the city in Step 2.';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (!customerAddress.trim()) {
-      setErrorMessage('Customer Address is mandatory. Please provide the address in Step 2.');
+      const msg = 'Customer Address is mandatory. Please provide the address in Step 2.';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (customerType === 'registered' && !customerGstin.trim()) {
-      setErrorMessage('Customer GSTIN is mandatory for B2B tax invoices.');
+      const msg = 'Customer GSTIN is mandatory for B2B tax invoices.';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (customerGstin.trim() && !isValidGstin(customerGstin)) {
-      setErrorMessage('Please enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5).');
+      const msg = 'Please enter a valid 15-character GSTIN (e.g. 27ABCDE1234F1Z5).';
+      setErrorMessage(msg);
       setCurrentStep(2);
-      return;
+      throw new Error(msg);
     }
 
     if (cart.some((item) => item.is_serialized && !item.unit_id)) {
-      setErrorMessage('Serial number is required for serialized items. Remove items without a serial and add them again.');
+      const msg = 'Serial number is required for serialized items. Remove items without a serial and add them again.';
+      setErrorMessage(msg);
       setCurrentStep(1);
-      return;
+      throw new Error(msg);
     }
 
     if (hasUsedSerial && (settlementType !== 'full' || paymentMode !== 'cash')) {
-      setErrorMessage('This bill has a used serial number, so it must be a cash bill: full payment in Cash.');
-      return;
+      const msg = 'This bill has a used serial number, so it must be a cash bill: full payment in Cash.';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (settlementType === 'partial' && effectiveCollectedAmount <= 0) {
-      setErrorMessage('Please enter an amount collected now, or choose "Pay Later (Credit)".');
-      return;
+      const msg = 'Please enter an amount collected now, or choose "Pay Later (Credit)".';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (settlementType !== 'pending' && paymentMode !== 'cash' && !paymentReference.trim()) {
-      setErrorMessage(
-        `Please provide a transaction or reference number for ${
-          paymentMode === 'upi' ? 'UPI' : paymentMode === 'card' ? 'Card' : 'Financing'
-        } payment.`
-      );
-      return;
+      const msg = `Please provide a transaction or reference number for ${
+        paymentMode === 'upi' ? 'UPI' : paymentMode === 'card' ? 'Card' : 'Financing'
+      } payment.`;
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     setErrorMessage('');
@@ -549,7 +657,27 @@ export function POSPage() {
       };
 
       const result = await placeSaleMutation.mutateAsync(payload);
-      setCompletedInvoiceId(result.invoice_id);
+      const storeCode = store?.code;
+      const redirectPath = storeCode ? `/admin/${storeCode}/invoices` : '/admin/invoices';
+      pendingRedirectRef.current = {
+        invoiceId: result.invoice_id,
+        url: `${redirectPath}?print=${result.invoice_id}`,
+      };
+      return result;
+    } catch (err) {
+      setErrorMessage(getErrorMessage(err));
+      throw err;
+    }
+  }
+
+  function handleSlideSaleDone() {
+    const pending = pendingRedirectRef.current;
+    if (!pending) return;
+
+    clearTimeout(redirectTimerRef.current);
+    redirectTimerRef.current = setTimeout(() => {
+      pendingRedirectRef.current = null;
+      setCompletedInvoiceId(pending.invoiceId);
       setCart([]);
       setCurrentStep(1);
       setSettlementType('full');
@@ -562,14 +690,8 @@ export function POSPage() {
       setCustomerAddress('');
       setCashTendered('');
       setPaymentReference('');
-
-      // Redirect immediately to the Bills page with print preview ready
-      const storeCode = store?.code;
-      const redirectPath = storeCode ? `/admin/${storeCode}/invoices` : '/admin/invoices';
-      navigate(`${redirectPath}?print=${result.invoice_id}`);
-    } catch (err) {
-      setErrorMessage(getErrorMessage(err));
-    }
+      navigate(pending.url);
+    }, 750);
   }
 
   return (
@@ -767,28 +889,147 @@ export function POSPage() {
           )}
 
           {/* Barcode Search & Category Filters */}
-          <Card className="p-4 sm:p-5 rounded-xl border border-border bg-surface space-y-3.5 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="relative flex-1">
-                <Barcode size={16} className="absolute left-3.5 top-3 text-muted pointer-events-none" />
+          <Card
+            ref={searchContainerRef}
+            className="p-4 sm:p-5 rounded-xl border border-border bg-surface space-y-3.5 shadow-2xs scroll-mt-4"
+          >
+            {/* Row 1: Full-width usable search & barcode bar with live category/product suggestions */}
+            <div className="relative w-full">
+              <div className="relative flex items-center">
+                <Search size={16} className="absolute left-3.5 text-muted pointer-events-none" />
                 <input
                   ref={searchInputRef}
                   type="text"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                  placeholder="Scan Barcode or Type Product Name / SKU (Press Enter to Add)... [F2]"
-                  className="w-full min-h-10 pl-10 pr-4 py-2 rounded-lg border border-border bg-surface text-xs sm:text-sm text-text placeholder:text-muted focus:outline-brand-sage transition-colors"
+                  onFocus={() => setIsSearchFocused(true)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setIsSearchFocused(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      setIsSearchFocused(false);
+                      return;
+                    }
+                    handleSearchKeyDown(e);
+                  }}
+                  placeholder="Search product name, SKU, brand, category, or scan barcode..."
+                  className="w-full h-11 pl-10 pr-24 py-2 rounded-xl border border-border bg-bg text-base sm:text-sm text-text placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-brand-sage/25 focus:border-brand-sage transition-all"
                 />
+
+                <div className="absolute right-2.5 flex items-center gap-1.5">
+                  {search ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearch('');
+                        searchInputRef.current?.focus();
+                      }}
+                      className="h-7 w-7 inline-flex items-center justify-center rounded-lg text-muted hover:text-text hover:bg-surface cursor-pointer transition-colors"
+                      aria-label="Clear search"
+                      title="Clear search"
+                    >
+                      <X size={14} />
+                    </button>
+                  ) : (
+                    <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-surface text-[10px] font-mono font-semibold text-muted select-none">
+                      <Barcode size={12} />
+                      <span>F2</span>
+                    </span>
+                  )}
+                </div>
               </div>
 
-              {/* Category Pills */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 text-xs">
+              {/* Live Category & Product Suggestions Dropdown */}
+              {isSearchFocused && (suggestedCategories.length > 0 || suggestedProducts.length > 0) && (
+                <div className="absolute left-0 right-0 mt-1.5 rounded-xl border border-border bg-surface shadow-lg z-30 overflow-hidden max-h-80 overflow-y-auto">
+                  {suggestedCategories.length > 0 && (
+                    <div className="p-2.5 border-b border-border/70 space-y-2">
+                      <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                        {search.trim() ? 'Matching Categories' : 'Browse by Category'}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {suggestedCategories.map((cat) => (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCategory(cat.id);
+                              setSearch('');
+                              setIsSearchFocused(false);
+                            }}
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap',
+                              selectedCategory === cat.id
+                                ? 'bg-accent text-accent-fg border-accent'
+                                : 'bg-surface-subtle text-text border-border hover:border-brand-sage hover:text-brand-sage-text'
+                            )}
+                          >
+                            {cat.name} <span className="opacity-70 font-mono text-[10px]">({cat.count})</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {search.trim() && (
+                    <div className="p-1.5">
+                      <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted">
+                        Matching Products ({suggestedProducts.length})
+                      </div>
+                      {suggestedProducts.length === 0 ? (
+                        <div className="px-3 py-4 text-center text-xs text-muted">
+                          No products match &ldquo;{search}&rdquo;. Press Enter if scanning a serial barcode.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-border/50">
+                          {suggestedProducts.map((p) => {
+                            const stockQty = p.inventory?.[0]?.quantity_on_hand ?? 0;
+                            return (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => {
+                                  handleAddProduct(p);
+                                  setSearch('');
+                                }}
+                                className="w-full px-2.5 py-2 flex items-center justify-between gap-3 hover:bg-surface-subtle rounded-lg transition-colors text-left cursor-pointer"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-text truncate">{p.name}</div>
+                                  <div className="text-[11px] text-muted font-mono truncate">
+                                    {p.sku}
+                                    {p.categories?.name ? ` • ${p.categories.name}` : ''}
+                                    {` • Stock: ${stockQty}`}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  <span className="text-xs font-bold font-mono text-text">
+                                    {formatCurrency(p.selling_price)}
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold rounded-md bg-accent text-accent-fg">
+                                    <Plus size={10} /> Add
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Row 2: Full-width Category Filter Pills */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pb-1 sm:pb-0 text-xs max-w-full no-scrollbar">
                 <button
                   type="button"
                   onClick={() => setSelectedCategory('all')}
                   className={cn(
-                    'px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap cursor-pointer transition-colors border shadow-2xs',
+                    'px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap cursor-pointer transition-colors border shadow-2xs shrink-0',
                     selectedCategory === 'all'
                       ? 'bg-accent text-accent-fg border-accent'
                       : 'bg-surface text-muted hover:text-text border-border'
@@ -802,7 +1043,7 @@ export function POSPage() {
                     type="button"
                     onClick={() => setSelectedCategory(cat.id)}
                     className={cn(
-                      'px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap cursor-pointer transition-colors border shadow-2xs',
+                      'px-3 py-1.5 rounded-lg font-semibold whitespace-nowrap cursor-pointer transition-colors border shadow-2xs shrink-0',
                       selectedCategory === cat.id
                         ? 'bg-accent text-accent-fg border-accent'
                         : 'bg-surface text-muted hover:text-text border-border'
@@ -812,6 +1053,20 @@ export function POSPage() {
                   </button>
                 ))}
               </div>
+
+              {(search || selectedCategory !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setSelectedCategory('all');
+                  }}
+                  className="text-xs font-medium text-muted hover:text-text inline-flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                >
+                  <RotateCcw size={12} />
+                  <span>Reset filters</span>
+                </button>
+              )}
             </div>
           </Card>
 
@@ -905,8 +1160,16 @@ export function POSPage() {
           </div>
 
           {/* Active Bill Cart */}
-          <div className="rounded-xl border border-border bg-surface p-4 sm:p-5 space-y-4 shadow-2xs">
-            <div className="flex items-center justify-between pb-3 border-b border-border">
+          <div
+            ref={billItemsRef}
+            className={cn(
+              'rounded-xl border bg-surface p-4 sm:p-5 space-y-4 shadow-2xs scroll-mt-4 transition-all duration-300',
+              highlightBillItems
+                ? 'border-brand-sage ring-2 ring-brand-sage/25'
+                : 'border-border'
+            )}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <ShoppingBag size={16} className="text-brand-sage" />
                 <h2 className="text-base sm:text-lg font-bold text-text">
@@ -916,6 +1179,14 @@ export function POSPage() {
                   {cart.length} {cart.length === 1 ? 'line' : 'lines'}
                 </Badge>
               </div>
+              <button
+                type="button"
+                onClick={scrollToSearch}
+                className="text-xs font-medium text-brand-sage hover:text-brand-sage-hover inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <ArrowUp size={13} />
+                <span>Add More Items</span>
+              </button>
             </div>
 
             {cart.length === 0 ? (
@@ -1313,10 +1584,10 @@ export function POSPage() {
       {/* STEP 3: TENDER SELECTION, CHANGE CALCULATOR & PRINT INVOICE  */}
       {/* ------------------------------------------------------------- */}
       {currentStep === 3 && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* Left Column (col-span-7): Tender & Payment Selection */}
-          <div className="lg:col-span-7 space-y-5">
-            <Card className="p-5 sm:p-6 rounded-xl border border-border bg-surface space-y-5 shadow-2xs">
+          <div className="lg:col-span-7 flex flex-col min-w-0">
+            <Card className="h-full p-5 sm:p-6 rounded-xl border border-border bg-surface flex flex-col gap-5 shadow-2xs">
               <div className="pb-3 border-b border-border">
                 <h2 className="text-base sm:text-lg font-bold text-text flex items-center gap-2">
                   <Coins size={16} className="text-brand-sage" />
@@ -1674,7 +1945,7 @@ export function POSPage() {
               )}
 
               {/* Customer Delivery Confirmation */}
-              <div className="p-3.5 rounded-xl border border-border bg-surface-subtle text-xs space-y-1">
+              <div className="mt-auto p-3.5 rounded-xl border border-border bg-surface-subtle text-xs space-y-1">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-text">Invoiced To:</span>
                   <button
@@ -1704,8 +1975,8 @@ export function POSPage() {
           </div>
 
           {/* Right Column (col-span-5): Final Financial Ledger Summary */}
-          <div className="lg:col-span-5 space-y-5">
-            <Card className="p-5 sm:p-6 rounded-xl border border-border bg-surface space-y-4 shadow-2xs">
+          <div className="lg:col-span-5 flex flex-col min-w-0">
+            <Card className="h-full p-5 sm:p-6 rounded-xl border border-border bg-surface flex flex-col gap-4 shadow-2xs">
               <div className="pb-3 border-b border-border">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted block">
                   ORDER SUMMARY
@@ -1880,47 +2151,60 @@ export function POSPage() {
               </div>
 
               {/* Total Payable Headline */}
-              <div className="p-4 rounded-xl border border-border bg-surface-subtle text-center space-y-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted block">
-                  TOTAL AMOUNT PAYABLE
-                </span>
-                <div className="text-3xl sm:text-4xl font-extrabold font-mono text-text tracking-tight">
-                  {formatCurrency(grandTotal)}
-                </div>
-                <span className="text-xs text-muted block">
-                  {settlementType === 'full' && 'Includes CGST + SGST (GST Invoice Ready)'}
-                  {settlementType === 'partial' && `Token of ${formatCurrency(effectiveCollectedAmount)} collected now`}
-                  {settlementType === 'pending' && '100% Credit / Unpaid — Account Receivable'}
-                </span>
-              </div>
-
-              {/* Final Complete Sale & Print Action Button */}
-              <div className="space-y-2 pt-2">
-                <Button
-                  size="lg"
-                  type="button"
-                  onClick={handleCompleteSale}
-                  disabled={cart.length === 0 || placeSaleMutation.isPending}
-                  pending={placeSaleMutation.isPending}
-                  className="w-full justify-center py-3.5 text-xs sm:text-sm font-semibold rounded-xl gap-2 shadow-2xs cursor-pointer"
-                >
-                  <Receipt size={16} />
-                  <span>
-                    {settlementType === 'full' && `Complete Sale & Print Bill (${formatCurrency(grandTotal)})`}
-                    {settlementType === 'partial' && `Complete Sale (Collected ${formatCurrency(effectiveCollectedAmount)} • Due ${formatCurrency(balanceDueAmount)})`}
-                    {settlementType === 'pending' && `Generate Credit Bill (${formatCurrency(grandTotal)} Due)`}
+              <div className="mt-auto space-y-4">
+                <div className="p-4 rounded-xl border border-border bg-surface-subtle text-center space-y-1">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted block">
+                    TOTAL AMOUNT PAYABLE
                   </span>
-                </Button>
+                  <div className="text-3xl sm:text-4xl font-extrabold font-mono text-text tracking-tight">
+                    {formatCurrency(grandTotal)}
+                  </div>
+                  <span className="text-xs text-muted block">
+                    {settlementType === 'full' && 'Includes CGST + SGST (GST Invoice Ready)'}
+                    {settlementType === 'partial' && `Token of ${formatCurrency(effectiveCollectedAmount)} collected now`}
+                    {settlementType === 'pending' && '100% Credit / Unpaid — Account Receivable'}
+                  </span>
+                </div>
 
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() => setCurrentStep(2)}
-                  className="w-full justify-center text-xs font-medium rounded-lg gap-2 cursor-pointer"
-                >
-                  <ArrowLeft size={13} />
-                  <span>Back to Customer Details</span>
-                </Button>
+                {/* Final Complete Sale & Print Action Slider */}
+                <div className="space-y-2.5 pt-2">
+                  <ResponsiveSlideCommit
+                    label={
+                      settlementType === 'full'
+                        ? `Slide to bill ${formatCurrency(grandTotal)}`
+                        : settlementType === 'partial'
+                        ? `Slide to collect ${formatCurrency(effectiveCollectedAmount)}`
+                        : `Slide for credit bill (${formatCurrency(grandTotal)})`
+                    }
+                    doneLabel="Bill Generated"
+                    errorLabel="Billing failed"
+                    onConfirm={handleCompleteSale}
+                    onDone={handleSlideSaleDone}
+                    onError={() => {}}
+                    disabled={cart.length === 0}
+                    trackColor="#1B382B" // banned-ok: matches --accent token
+                    handleColor="#FFFFFF" // banned-ok: matches --accent-fg token
+                    successColor="#2E7D5B" // banned-ok: matches --brand-sage token
+                    dangerColor="#DC2626" // banned-ok: matches --danger token
+                    height={52}
+                    radius={26}
+                    speed={50}
+                    returnBounce={0.38}
+                    landingDip={0.026}
+                    holdMs={1200}
+                  />
+
+                  <Button
+                    variant="outline"
+                    type="button"
+                    onClick={() => setCurrentStep(2)}
+                    disabled={placeSaleMutation.isPending}
+                    className="w-full justify-center text-xs font-medium rounded-lg gap-2 cursor-pointer"
+                  >
+                    <ArrowLeft size={13} />
+                    <span>Back to Customer Details</span>
+                  </Button>
+                </div>
               </div>
             </Card>
           </div>

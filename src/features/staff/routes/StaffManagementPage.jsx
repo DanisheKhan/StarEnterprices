@@ -27,6 +27,7 @@ import { PayslipModal } from '../components/PayslipModal';
 import { LeaveActionModal } from '../components/LeaveActionModal';
 import { GrantLeaveModal } from '../components/GrantLeaveModal';
 import { DeleteStaffModal } from '../components/DeleteStaffModal';
+import { StaffProfileModal } from '../components/StaffProfileModal';
 import { formatCurrency } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -53,6 +54,7 @@ export function StaffManagementPage() {
   const [isStaffModalOpen, setIsStaffModalOpen] = useState(false);
   const [staffToEdit, setStaffToEdit] = useState(null);
   const [staffToDelete, setStaffToDelete] = useState(null);
+  const [staffToView, setStaffToView] = useState(null);
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [selectedLeave, setSelectedLeave] = useState(null);
   const [isGrantLeaveOpen, setIsGrantLeaveOpen] = useState(false);
@@ -353,19 +355,24 @@ export function StaffManagementPage() {
                 {filteredStaffList.map((emp) => (
                   <Card key={emp.id} className="p-4 bg-surface border-border rounded-xl shadow-2xs space-y-3">
                     <div className="flex items-start justify-between gap-2.5 min-w-0">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-lg bg-text text-bg font-medium flex items-center justify-center text-xs shrink-0 select-none">
+                      <button
+                        type="button"
+                        onClick={() => setStaffToView(emp)}
+                        className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer focus:outline-none"
+                        title={`View ${emp.full_name}'s profile`}
+                      >
+                        <div className="w-9 h-9 rounded-lg bg-text text-bg font-medium flex items-center justify-center text-xs shrink-0 select-none group-hover:bg-accent transition-colors">
                           {emp.full_name?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() || 'ST'}
                         </div>
                         <div className="min-w-0">
-                          <div className="font-semibold text-text text-sm leading-tight truncate">
+                          <div className="font-semibold text-text text-sm leading-tight truncate group-hover:text-brand-sage group-hover:underline">
                             {emp.full_name}
                           </div>
                           <div className="text-[11px] text-muted font-mono leading-tight mt-0.5 truncate">
                             {emp.employee_code}
                           </div>
                         </div>
-                      </div>
+                      </button>
                       <div className="shrink-0">
                         {emp.status === 'active' ? (
                           <Badge variant="success" className="text-xs py-0.5 px-2 font-medium">
@@ -483,19 +490,24 @@ export function StaffManagementPage() {
                     {filteredStaffList.map((emp) => (
                       <TableRow key={emp.id}>
                         <TableCell className="px-3 py-3">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-text text-bg font-medium flex items-center justify-center text-xs shrink-0 select-none">
+                          <button
+                            type="button"
+                            onClick={() => setStaffToView(emp)}
+                            className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 rounded-lg"
+                            title={`View ${emp.full_name}'s profile`}
+                          >
+                            <div className="w-8 h-8 rounded-lg bg-text text-bg font-medium flex items-center justify-center text-xs shrink-0 select-none group-hover:bg-accent transition-colors">
                               {emp.full_name?.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase() || 'ST'}
                             </div>
                             <div className="min-w-0">
-                              <div className="font-medium text-text text-xs leading-tight truncate max-w-40 xl:max-w-none" title={emp.full_name}>
+                              <div className="font-medium text-text text-xs leading-tight truncate max-w-40 xl:max-w-none group-hover:text-brand-sage group-hover:underline">
                                 {emp.full_name}
                               </div>
                               <div className="text-[10px] text-muted leading-tight mt-0.5 truncate font-mono">
                                 {emp.employee_code} <span className="hidden 2xl:inline">• {emp.department}</span>
                               </div>
                             </div>
-                          </div>
+                          </button>
                         </TableCell>
 
                         <TableCell className="px-3 py-3">
@@ -1010,6 +1022,28 @@ export function StaffManagementPage() {
         onClose={() => setIsStaffModalOpen(false)}
         staffToEdit={staffToEdit}
       />
+
+      {/* Staff Profile View Modal */}
+      {staffToView && (
+        <StaffProfileModal
+          staff={staffToView}
+          isOpen={Boolean(staffToView)}
+          onClose={() => setStaffToView(null)}
+          leaves={leaves}
+          salaries={salaries}
+          payrollMonth={payrollMonth}
+          onEdit={(emp) => {
+            setStaffToEdit(emp);
+            setIsStaffModalOpen(true);
+          }}
+          onGrantLeave={(emp) => {
+            setGrantStaffTarget(emp);
+            setIsGrantLeaveOpen(true);
+          }}
+          onDelete={(emp) => setStaffToDelete(emp)}
+          onViewPayslip={(sal) => setSelectedPayslip(sal)}
+        />
+      )}
 
       {/* Delete Staff Confirmation Modal */}
       {staffToDelete && (
