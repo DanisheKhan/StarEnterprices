@@ -28,6 +28,8 @@ import { LeaveActionModal } from '../components/LeaveActionModal';
 import { GrantLeaveModal } from '../components/GrantLeaveModal';
 import { DeleteStaffModal } from '../components/DeleteStaffModal';
 import { StaffProfileModal } from '../components/StaffProfileModal';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import {
@@ -79,6 +81,7 @@ export function StaffManagementPage() {
 
   const updateStatusMutation = useUpdateStaffStatus();
   const markPaidMutation = useMarkSalaryPaid();
+  const toast = useToast();
 
   // Pending leaves count
   const pendingLeaves = leaves.filter((l) => l.status === 'pending');
@@ -116,8 +119,10 @@ export function StaffManagementPage() {
   );
 
   async function handleConfirmPayment(e) {
-    e.preventDefault();
-    if (!salaryToPay) return;
+    e?.preventDefault?.();
+    if (!salaryToPay) {
+      throw new Error('No salary record selected.');
+    }
 
     try {
       await markPaidMutation.mutateAsync({
@@ -125,10 +130,14 @@ export function StaffManagementPage() {
         paymentMethod: payMethod,
         transactionRef: transRef.trim() || `TXN-${Date.now().toString().slice(-6)}`,
       });
-      setSalaryToPay(null);
-      setTransRef('');
+      toast.success(
+        'Salary disbursed',
+        `${formatCurrency(salaryToPay.net_salary)} marked paid for ${salaryToPay.staff_profiles?.full_name || 'staff'}.`
+      );
     } catch (err) {
       console.error('Error marking salary paid:', err);
+      toast.error('Disbursement failed', err?.message || 'Could not update salary status.');
+      throw err;
     }
   }
 
@@ -441,7 +450,17 @@ export function StaffManagementPage() {
                         type="button"
                         onClick={() => {
                           const newStatus = emp.status === 'active' ? 'inactive' : 'active';
-                          updateStatusMutation.mutate({ staffId: emp.id, status: newStatus });
+                          updateStatusMutation.mutate(
+                            { staffId: emp.id, status: newStatus },
+                            {
+                              onSuccess: () =>
+                                toast.success(
+                                  newStatus === 'active' ? 'Staff activated' : 'Staff deactivated',
+                                  emp.full_name
+                                ),
+                              onError: () => toast.error('Status update failed', emp.full_name),
+                            }
+                          );
                         }}
                         className={cn(
                           'h-9 w-9 inline-flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-bg cursor-pointer transition-colors shrink-0',
@@ -589,8 +608,27 @@ export function StaffManagementPage() {
                             <button
                               type="button"
                               onClick={() => {
+                                const prevStatus = emp.status;
                                 const newStatus = emp.status === 'active' ? 'inactive' : 'active';
-                                updateStatusMutation.mutate({ staffId: emp.id, status: newStatus });
+                                updateStatusMutation.mutate(
+                                  { staffId: emp.id, status: newStatus },
+                                  {
+                                    onSuccess: () =>
+                                      toast.success(
+                                        newStatus === 'active' ? 'Staff activated' : 'Staff deactivated',
+                                        emp.full_name,
+                                        {
+                                          actionLabel: 'Undo',
+                                          onAction: () =>
+                                            updateStatusMutation.mutate({
+                                              staffId: emp.id,
+                                              status: prevStatus,
+                                            }),
+                                        }
+                                      ),
+                                    onError: () => toast.error('Status update failed', emp.full_name),
+                                  }
+                                );
                               }}
                               className={cn(
                                 'h-8 w-8 inline-flex items-center justify-center rounded-lg border border-border bg-surface hover:bg-bg cursor-pointer transition-colors shrink-0',
@@ -1125,12 +1163,28 @@ export function StaffManagementPage() {
               required
             />
 
-            <div className="pt-2 border-t border-border flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setSalaryToPay(null)}>
+            <div className="pt-2 border-t border-border space-y-2.5">
+              <ResponsiveSlideCommit
+                label={`Slide to disburse ${formatCurrency(salaryToPay.net_salary)}`}
+                doneLabel="Salary Disbursed"
+                errorLabel="Payout failed"
+                height={48}
+                radius={24}
+                onConfirm={handleConfirmPayment}
+                onDone={() => {
+                  setTimeout(() => {
+                    setSalaryToPay(null);
+                    setTransRef('');
+                  }, 700);
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSalaryToPay(null)}
+                className="w-full justify-center"
+              >
                 Cancel
-              </Button>
-              <Button type="submit" variant="solid" pending={markPaidMutation.isPending}>
-                Confirm Payout
               </Button>
             </div>
           </form>

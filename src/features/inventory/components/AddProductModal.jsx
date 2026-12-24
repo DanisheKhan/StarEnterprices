@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Modal, Button, Input, Select } from '@/shared/ui';
 import { useCreateProduct, useCategories, useCreateCategory } from '../hooks/useInventory';
 import { ProductImageUploader } from './ProductImageUploader';
+import { useToast } from '@/components/ui/ToastProvider';
 import { uploadProductImage } from '@/shared/lib/imageCompression';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { Plus, FolderPlus, Check } from 'lucide-react';
@@ -9,6 +10,7 @@ import { Plus, FolderPlus, Check } from 'lucide-react';
 export function AddProductModal({ storeId, storeCode = 'mobiles', isOpen, onClose }) {
   const createProductMutation = useCreateProduct();
   const createCategoryMutation = useCreateCategory();
+  const toast = useToast();
   const { data: dbCategories = [] } = useCategories(storeId);
 
   const [name, setName] = useState('');
@@ -122,6 +124,7 @@ export function AddProductModal({ storeId, storeCode = 'mobiles', isOpen, onClos
         initialQuantity: parseInt(initialStock, 10) || 0,
         is_active: true,
       });
+      toast.success('Product added', `${name.trim()} (${sku.trim().toUpperCase()})`);
       onClose();
       setName('');
       setSku('');

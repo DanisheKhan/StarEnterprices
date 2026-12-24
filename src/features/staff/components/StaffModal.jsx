@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Button, Input, Select } from '@/shared/ui';
 import { useUpsertStaffProfile } from '../hooks/useStaff';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useStores } from '@/features/stores';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { formatCurrency } from '@/shared/lib/format';
@@ -8,6 +9,7 @@ import { isValidIndianPhone, isValidEmail, cleanPhone } from '@/shared/lib/valid
 
 function StaffForm({ staffToEdit, stores, onClose }) {
   const upsertMutation = useUpsertStaffProfile();
+  const toast = useToast();
 
   const [formData, setFormData] = useState(() => {
     if (staffToEdit) {
@@ -83,9 +85,15 @@ function StaffForm({ staffToEdit, stores, onClose }) {
         base_salary: Math.round(salary),
         annual_leave_quota: parseInt(formData.annual_leave_quota, 10) || 18,
       });
+      toast.success(
+        staffToEdit ? 'Profile updated' : 'Staff onboarded',
+        formData.full_name.trim()
+      );
       onClose();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Save failed', msg);
     }
   }
 

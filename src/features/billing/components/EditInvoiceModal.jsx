@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Modal, Button, Input, CurrencyInput, TitleCaseInput, Badge } from '@/shared/ui';
+import HoldButton from '@/components/ui/HoldButton';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency, toTitleCase } from '@/shared/lib/format';
 import { isValidIndianPhone, isValidGstin, cleanPhone } from '@/shared/lib/validation';
 import { useInvoiceDetail, useUpdateInvoice } from '../hooks/useBilling';
@@ -34,6 +36,7 @@ const PAYMENT_METHODS = [
 
 function EditInvoiceForm({ invoiceDetail, invoiceId, onClose }) {
   const updateInvoiceMutation = useUpdateInvoice();
+  const toast = useToast();
   const primaryPayment = invoiceDetail.payments?.[0];
 
   // Initialize state directly from loaded invoiceDetail
@@ -221,11 +224,17 @@ function EditInvoiceForm({ invoiceDetail, invoiceId, onClose }) {
       });
 
       setSuccessMessage('Bill and financial ledger updated successfully!');
+      toast.success(
+        status === 'void' ? 'Invoice voided' : 'Invoice updated',
+        `${invoiceDetail.invoice_number} saved.`
+      );
       setTimeout(() => {
         onClose();
       }, 700);
     } catch (err) {
-      setErrorMessage(err?.message || 'Failed to update invoice. Please check the inputs.');
+      const msg = err?.message || 'Failed to update invoice. Please check the inputs.';
+      setErrorMessage(msg);
+      toast.error('Invoice update failed', msg);
     }
   }
 
@@ -645,15 +654,36 @@ function EditInvoiceForm({ invoiceDetail, invoiceId, onClose }) {
           Cancel
         </Button>
 
-        <Button
-          type="submit"
-          disabled={updateInvoiceMutation.isPending}
-          pending={updateInvoiceMutation.isPending}
-          className="text-xs font-medium rounded-lg gap-2"
-        >
-          <Save size={14} />
-          <span>Save Changes</span>
-        </Button>
+        {status === 'void' ? (
+          <HoldButton
+            size="sm"
+            radius={10}
+            holdTime={1400}
+            releaseTime={200}
+            resetAfter={1200}
+            backgroundColor="#FEE2E2" // banned-ok: light danger tint
+            fillColor="#DC2626" // banned-ok: matches --danger token
+            textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+            fillTextColor="#FFFFFF" // banned-ok: contrast on crimson fill
+            icon={<AlertTriangle size={14} />}
+            doneLabel="Voided"
+            disabled={updateInvoiceMutation.isPending}
+            onHold={() => handleSubmit({ preventDefault: () => {} })}
+            onTap={() => setErrorMessage('Press and hold "Hold to void bill" to confirm voiding this invoice.')}
+          >
+            Hold to void bill
+          </HoldButton>
+        ) : (
+          <Button
+            type="submit"
+            disabled={updateInvoiceMutation.isPending}
+            pending={updateInvoiceMutation.isPending}
+            className="text-xs font-medium rounded-lg gap-2"
+          >
+            <Save size={14} />
+            <span>Save Changes</span>
+          </Button>
+        )}
       </div>
     </form>
   );

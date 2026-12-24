@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useOutletContext, useNavigate, useParams, Link } from 'react-router-dom';
 import { Badge, Button, CurrencyInput, TitleCaseInput } from '@/shared/ui';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useDealers } from '../hooks/useDealers';
 import { createDealerBill } from '../api/dealers.api';
 import { AddDealerModal } from '../components/AddDealerModal';
@@ -58,8 +60,8 @@ export function PurchaseBillingPage() {
 
   // Stepper state: 1: Goods & Bill Details, 2: Payment Plan & Cheque Schedule
   const [currentStep, setCurrentStep] = useState(1);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const toast = useToast();
 
   // Step 1: Supplier & Goods Information
   const [selectedDealerId, setSelectedDealerId] = useState('');
@@ -413,11 +415,11 @@ export function PurchaseBillingPage() {
   async function handleSavePurchase() {
     setErrorMsg('');
     if (totalCommittedPaid > totalBillAmount) {
-      setErrorMsg('Total amount paid & cheques committed exceeds the total bill amount!');
-      return;
+      const msg = 'Total amount paid & cheques committed exceeds the total bill amount!';
+      setErrorMsg(msg);
+      throw new Error(msg);
     }
 
-    setIsSubmitting(true);
     try {
       // 1. Prepare items payload
       const preparedItems =
@@ -544,12 +546,13 @@ export function PurchaseBillingPage() {
         initial_payments: initialPayments,
       });
 
-      // Navigate back to hub with success
-      navigate(basePath, { replace: true });
+      toast.success('Bill recorded', `Purchase #${billNumber.trim()} saved (${formatCurrency(totalBillAmount)})`);
     } catch (err) {
       console.error('[PurchaseBillingPage] Error saving bill:', err);
-      setErrorMsg(err.message || 'Failed to save purchase bill. Please verify details and retry.');
-      setIsSubmitting(false);
+      const msg = err.message || 'Failed to save purchase bill. Please verify details and retry.';
+      setErrorMsg(msg);
+      toast.error('Failed to save bill', msg);
+      throw err;
     }
   }
 
@@ -1725,22 +1728,19 @@ export function PurchaseBillingPage() {
                 <span>Back to Step 1</span>
               </Button>
 
-              <Button
-                type="button"
-                variant="primary"
-                onClick={handleSavePurchase}
-                disabled={isSubmitting}
-                className="gap-2 text-xs font-bold px-6 py-3 w-full sm:w-auto shadow-2xs cursor-pointer"
-              >
-                {isSubmitting ? (
-                  <span>Recording Purchase & Schedule...</span>
-                ) : (
-                  <>
-                    <Check size={16} />
-                    <span>Record Purchase & Save Payments</span>
-                  </>
-                )}
-              </Button>
+              <div className="w-full sm:w-80">
+                <ResponsiveSlideCommit
+                  label="Slide to record bill"
+                  doneLabel="Bill Recorded"
+                  errorLabel="Check details"
+                  height={48}
+                  radius={24}
+                  onConfirm={handleSavePurchase}
+                  onDone={() => {
+                    setTimeout(() => navigate(basePath, { replace: true }), 750);
+                  }}
+                />
+              </div>
             </div>
           </div>
         </div>

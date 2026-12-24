@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Button } from '@/shared/ui';
+import HoldButton from '@/components/ui/HoldButton';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useDeleteStaffProfile } from '../hooks/useStaff';
 import { getErrorMessage } from '@/shared/lib/errors';
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { Trash2, AlertTriangle, Check } from 'lucide-react';
 
 /**
  * Confirmation modal for permanently deleting a staff profile.
@@ -15,22 +17,45 @@ import { Trash2, AlertTriangle } from 'lucide-react';
  */
 export function DeleteStaffModal({ staff, isOpen, onClose }) {
   const deleteMutation = useDeleteStaffProfile();
+  const toast = useToast();
   const [error, setError] = useState('');
+  const [tapHint, setTapHint] = useState(false);
+  const closeTimerRef = useRef(0);
+  const hintTimerRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(closeTimerRef.current);
+      clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   if (!staff) return null;
 
   function handleClose() {
     setError('');
+    setTapHint(false);
     onClose();
+  }
+
+  function handleTapHint() {
+    setTapHint(true);
+    clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setTapHint(false), 2000);
   }
 
   async function handleDelete() {
     setError('');
+    setTapHint(false);
     try {
       await deleteMutation.mutateAsync(staff.id);
-      onClose();
+      toast.success('Staff deleted', `${staff.full_name} has been removed.`);
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => onClose(), 650);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Delete failed', msg);
     }
   }
 
@@ -67,19 +92,35 @@ export function DeleteStaffModal({ staff, isOpen, onClose }) {
           </div>
         </div>
 
+        {tapHint && (
+          <p className="text-[11px] text-center font-medium text-danger">
+            Press and hold the button to permanently delete this profile.
+          </p>
+        )}
+
         <div className="pt-3 border-t border-border flex flex-wrap items-center justify-end gap-2.5">
-          <Button type="button" variant="outline" onClick={handleClose}>
+          <Button type="button" variant="outline" onClick={handleClose} disabled={deleteMutation.isPending}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="solid"
-            pending={deleteMutation.isPending}
-            onClick={handleDelete}
-            className="gap-2 bg-danger hover:bg-danger/90 text-white"
+          <HoldButton
+            size="sm"
+            radius={10}
+            holdTime={1400}
+            releaseTime={200}
+            resetAfter={1200}
+            backgroundColor="#FEE2E2" // banned-ok: light danger tint
+            fillColor="#DC2626" // banned-ok: matches --danger token
+            textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+            fillTextColor="#FFFFFF" // banned-ok: contrast on crimson fill
+            icon={<Trash2 size={14} />}
+            doneIcon={<Check size={14} />}
+            doneLabel="Deleted"
+            disabled={deleteMutation.isPending}
+            onHold={handleDelete}
+            onTap={handleTapHint}
           >
-            <Trash2 size={14} /> Confirm Delete
-          </Button>
+            Hold to delete
+          </HoldButton>
         </div>
       </div>
     </Modal>

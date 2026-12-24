@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Modal, Button, Input } from '@/shared/ui';
 import { useCreateCategory } from '../hooks/useInventory';
+import { useToast } from '@/components/ui/ToastProvider';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { FolderPlus, Check } from 'lucide-react';
 
 export function AddCategoryModal({ storeId, storeName, isOpen, onClose, onSuccess }) {
   const createCategoryMutation = useCreateCategory();
+  const toast = useToast();
 
   const [name, setName] = useState('');
   const [hsnCode, setHsnCode] = useState('');
@@ -29,6 +31,7 @@ export function AddCategoryModal({ storeId, storeName, isOpen, onClose, onSucces
       });
 
       setSuccess(true);
+      toast.success('Category created', trimmedName);
       if (onSuccess) {
         onSuccess(created);
       }

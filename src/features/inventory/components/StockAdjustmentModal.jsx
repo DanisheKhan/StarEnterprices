@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Modal, Button, Input, Select, Badge } from '@/shared/ui';
+import HoldButton from '@/components/ui/HoldButton';
+import { useToast } from '@/components/ui/ToastProvider';
 import {
   useAdjustStock,
   useProductUnits,
@@ -71,6 +73,8 @@ export function StockAdjustmentForm({ product, storeId, onClose }) {
   const adjustMutation = useAdjustStock();
   const addUnitMutation = useAddSerializedUnit();
   const removeUnitMutation = useRemoveSerializedUnit();
+  const toast = useToast();
+  const [unitToMarkDefective, setUnitToMarkDefective] = useState(null);
 
   // Load existing serialized units if serialized product
   const { data: units = [], refetch: refetchUnits } = useProductUnits(
@@ -181,11 +185,14 @@ export function StockAdjustmentForm({ product, storeId, onClose }) {
         notes: notes.trim() || `Stock adjusted from ${currentQty} to ${projectedQty} via ${adjustMode} mode`,
       });
       setSuccessMsg(`Stock updated successfully! New on-hand quantity is ${projectedQty} units.`);
+      toast.success('Stock updated', `${product.name}: ${projectedQty} units on hand.`);
       setTimeout(() => {
         onClose();
       }, 700);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Stock update failed', msg);
     }
   }
 
@@ -212,19 +219,18 @@ export function StockAdjustmentForm({ product, storeId, onClose }) {
       setSerialInput('');
       setSerialNotes('');
       setSuccessMsg(`Serial unit "${cleanSerial}" added! Stock incremented (+1).`);
+      toast.success('Serial unit added', cleanSerial);
       refetchUnits();
       setTimeout(() => setSuccessMsg(''), 3000);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Could not add serial', msg);
     }
   }
 
-  // Handle marking a serial unit defective / remove
+  // Handle marking a serial unit defective / remove (confirmed via HoldButton)
   async function handleRemoveUnit(unit) {
-    if (!window.confirm(`Mark serial unit "${unit.serial_number}" as defective and remove from available stock?`)) {
-      return;
-    }
-
     try {
       await removeUnitMutation.mutateAsync({
         unitId: unit.id,
@@ -233,11 +239,16 @@ export function StockAdjustmentForm({ product, storeId, onClose }) {
         newStatus: 'defective',
         notes: 'Marked defective via inventory management',
       });
+      setUnitToMarkDefective(null);
       refetchUnits();
-      setSuccessMsg(`Unit "${unit.serial_number}" marked defective and deducted from available stock.`);
+      const msg = `Unit "${unit.serial_number}" marked defective and deducted from available stock.`;
+      setSuccessMsg(msg);
+      toast.success('Unit marked defective', unit.serial_number);
       setTimeout(() => setSuccessMsg(''), 3000);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Update failed', msg);
     }
   }
 
@@ -455,21 +466,51 @@ export function StockAdjustmentForm({ product, storeId, onClose }) {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
                         <Badge variant="success" className="text-[10px]">
                           In Stock
                         </Badge>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleRemoveUnit(u)}
-                          className="h-7 px-2 text-[11px] text-muted hover:text-danger hover:border-danger/30 rounded-lg cursor-pointer"
-                          title="Mark unit defective and remove from stock"
-                        >
-                          <PackageX size={12} className="mr-1" />
-                          <span>Defective</span>
-                        </Button>
+                        {unitToMarkDefective === u.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setUnitToMarkDefective(null)}
+                              className="h-7 px-2 text-[11px] font-medium rounded-lg border border-border bg-surface text-muted hover:text-text cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <HoldButton
+                              size="sm"
+                              radius={8}
+                              holdTime={1200}
+                              releaseTime={200}
+                              resetAfter={1000}
+                              backgroundColor="#FEE2E2" // banned-ok: light danger tint
+                              fillColor="#DC2626" // banned-ok: matches --danger token
+                              textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+                              fillTextColor="#FFFFFF" // banned-ok: contrast on crimson fill
+                              icon={<PackageX size={12} />}
+                              doneLabel="Marked"
+                              disabled={removeUnitMutation.isPending}
+                              onHold={() => handleRemoveUnit(u)}
+                              className="h-7 px-2.5 text-[11px]"
+                            >
+                              Hold
+                            </HoldButton>
+                          </div>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setUnitToMarkDefective(u.id)}
+                            className="h-7 px-2 text-[11px] text-muted hover:text-danger hover:border-danger/30 rounded-lg cursor-pointer"
+                            title="Mark unit defective and remove from stock"
+                          >
+                            <PackageX size={12} className="mr-1" />
+                            <span>Defective</span>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   ))}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/shared/ui';
 import HoldButton from '@/components/ui/HoldButton';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useRemoveSerializedUnit } from '../hooks/useInventory';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { AlertCircle, AlertTriangle, Barcode, Check, Trash2 } from 'lucide-react';
@@ -9,6 +10,7 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
   const [error, setError] = useState('');
   const [tapHint, setTapHint] = useState(false);
   const removeMutation = useRemoveSerializedUnit();
+  const toast = useToast();
   const closeTimerRef = useRef(0);
   const hintTimerRef = useRef(0);
 
@@ -43,12 +45,15 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         notes: 'Removed via serial numbers console',
       });
       clearTimeout(closeTimerRef.current);
+      toast.success('Serial removed', `${serial} retired from active stock.`);
       closeTimerRef.current = setTimeout(() => {
         onDeleted?.(serial);
         onClose();
       }, 650);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Could not remove serial', msg);
     }
   }
 

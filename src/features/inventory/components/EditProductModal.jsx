@@ -3,6 +3,7 @@ import { Modal, Button, Input, Select } from '@/shared/ui';
 import { useUpdateProduct } from '../hooks/useInventory';
 import { StockAdjustmentForm } from './StockAdjustmentModal';
 import { ProductImageUploader } from './ProductImageUploader';
+import { useToast } from '@/components/ui/ToastProvider';
 import { uploadProductImage } from '@/shared/lib/imageCompression';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { cn } from '@/shared/lib/cn';
@@ -17,6 +18,7 @@ export function EditProductModal({
   onOpenAdjustStock,
 }) {
   const updateProductMutation = useUpdateProduct();
+  const toast = useToast();
 
   const [activeTab, setActiveTab] = useState(initialTab || 'stock');
   const [name, setName] = useState(product?.name || '');
@@ -85,6 +87,7 @@ export function EditProductModal({
         },
       });
       setSuccess(true);
+      toast.success('Product updated', `${name.trim()} saved.`);
       setTimeout(() => {
         setSuccess(false);
         onClose();

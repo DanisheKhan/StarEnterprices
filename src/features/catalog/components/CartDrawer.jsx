@@ -4,6 +4,7 @@ import { formatCurrency } from '@/shared/lib/format';
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/scrollLock';
 import { Button, Badge } from '@/shared/ui';
 import { SITE } from '@/shared/lib/site';
+import { useToast } from '@/components/ui/ToastProvider';
 import { X, Trash2, Plus, Minus, MessageSquare, ShoppingBag, ArrowRight } from 'lucide-react';
 
 export function CartDrawer() {
@@ -16,6 +17,7 @@ export function CartDrawer() {
     clearCart,
     totalCount,
   } = useCart();
+  const toast = useToast();
 
   useEffect(() => {
     if (!isCartOpen) return undefined;
@@ -214,7 +216,10 @@ export function CartDrawer() {
 
                     <button
                       type="button"
-                      onClick={() => removeFromCart(product.id)}
+                      onClick={() => {
+                        removeFromCart(product.id);
+                        toast.info('Removed from cart', product.name);
+                      }}
                       className="text-muted hover:text-danger p-1 cursor-pointer transition-colors text-xs"
                       title="Remove item"
                     >

@@ -4,6 +4,7 @@ import { queryClient } from '@/shared/lib/queryClient';
 import { subscribeToFinancialEvents } from '@/shared/lib/supabase';
 import { AuthProvider, useAuth } from '@/features/auth';
 import { CartProvider } from '@/features/catalog';
+import { ToastProvider } from '@/components/ui/ToastProvider';
 
 const TABLE_TO_QUERY_KEYS = {
   invoices: ['billing', 'inventory', 'reports', 'stores'],
@@ -83,7 +84,9 @@ export function Providers({ children }) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <RealtimeSyncManager>
-          <CartProvider>{children}</CartProvider>
+          <CartProvider>
+            <ToastProvider>{children}</ToastProvider>
+          </CartProvider>
         </RealtimeSyncManager>
       </AuthProvider>
     </QueryClientProvider>

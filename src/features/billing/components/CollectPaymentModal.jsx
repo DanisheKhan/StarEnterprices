@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Button, Input, Modal } from '@/shared/ui';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useRecordPayment } from '../hooks/useBilling';
 import { formatCurrency } from '@/shared/lib/format';
 import { getErrorMessage } from '@/shared/lib/errors';
@@ -29,6 +31,7 @@ export function CollectPaymentModal({ isOpen, onClose, invoice }) {
 
 function CollectPaymentForm({ invoice, onClose }) {
   const recordPaymentMutation = useRecordPayment();
+  const toast = useToast();
 
   // Compute existing payments and balance due (rounded to whole rupees)
   const grandTotal = Math.round(parseFloat(invoice.grand_total || 0));
@@ -112,22 +115,25 @@ function CollectPaymentForm({ invoice, onClose }) {
   }
 
   async function handleSubmit(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setErrorMessage('');
 
     if (parsedCollect <= 0) {
-      setErrorMessage('Please enter an amount greater than ₹0.');
-      return;
+      const msg = 'Please enter an amount greater than ₹0.';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (parsedCollect > balanceDue + 0.01) {
-      setErrorMessage(`Amount cannot exceed the remaining balance of ${formatCurrency(balanceDue)}.`);
-      return;
+      const msg = `Amount cannot exceed the remaining balance of ${formatCurrency(balanceDue)}.`;
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (paymentMethod !== 'cash' && !referenceNumber.trim()) {
-      setErrorMessage('Please enter a transaction ID or reference number.');
-      return;
+      const msg = 'Please enter a transaction ID or reference number.';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     try {
@@ -138,12 +144,14 @@ function CollectPaymentForm({ invoice, onClose }) {
         referenceNumber: referenceNumber.trim() || null,
       });
 
-      setSuccessMessage(`Payment of ${formatCurrency(parsedCollect)} recorded successfully!`);
-      setTimeout(() => {
-        onClose();
-      }, 900);
+      const msg = `Payment of ${formatCurrency(parsedCollect)} recorded successfully!`;
+      setSuccessMessage(msg);
+      toast.success('Payment collected', `${formatCurrency(parsedCollect)} for ${invoice.invoice_number}`);
     } catch (err) {
-      setErrorMessage(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error('Collection failed', msg);
+      throw err;
     }
   }
 
@@ -286,24 +294,25 @@ function CollectPaymentForm({ invoice, onClose }) {
         )}
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+        <div className="space-y-2.5 pt-3 border-t border-border">
+          <ResponsiveSlideCommit
+            label={`Slide to collect ${formatCurrency(parsedCollect)}`}
+            doneLabel="Payment Recorded"
+            errorLabel="Check details"
+            disabled={parsedCollect <= 0}
+            height={48}
+            radius={24}
+            onConfirm={handleSubmit}
+            onDone={() => setTimeout(onClose, 700)}
+          />
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={recordPaymentMutation.isPending}
-            className="text-xs rounded-lg cursor-pointer"
+            className="w-full justify-center text-xs rounded-lg cursor-pointer"
           >
             Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={recordPaymentMutation.isPending || parsedCollect <= 0}
-            pending={recordPaymentMutation.isPending}
-            className="text-xs font-semibold rounded-lg gap-1.5 shadow-2xs cursor-pointer"
-          >
-            <Coins size={14} />
-            <span>Confirm Collection ({formatCurrency(parsedCollect)})</span>
           </Button>
         </div>
       </form>

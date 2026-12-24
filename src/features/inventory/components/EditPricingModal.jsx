@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Modal, Button, Input, Select, Badge } from '@/shared/ui';
 import { useUpdatePricing } from '../hooks/useInventory';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency } from '@/shared/lib/format';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { Tag } from 'lucide-react';
 
 function EditPricingForm({ product, onClose }) {
   const updatePricingMutation = useUpdatePricing();
+  const toast = useToast();
 
   const [sellingPrice, setSellingPrice] = useState(String(product.selling_price || ''));
   const [costPrice, setCostPrice] = useState(String(product.cost_price || ''));
@@ -41,9 +43,12 @@ function EditPricingForm({ product, onClose }) {
         minSellingPrice: minSp,
         gstRate: !isNaN(parseInt(gstRate, 10)) ? parseInt(gstRate, 10) : 18,
       });
+      toast.success('Pricing updated', `${product.name}: ${formatCurrency(sp)}`);
       onClose();
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Update failed', msg);
     }
   }
 

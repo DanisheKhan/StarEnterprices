@@ -1,22 +1,46 @@
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Button } from '@/shared/ui';
+import HoldButton from '@/components/ui/HoldButton';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useDeleteProduct } from '../hooks/useInventory';
 import { getErrorMessage } from '@/shared/lib/errors';
-import { useState } from 'react';
-import { Trash2, AlertTriangle } from 'lucide-react';
+import { Trash2, AlertTriangle, Check } from 'lucide-react';
 
 export function DeleteProductModal({ product, isOpen, onClose }) {
   const deleteMutation = useDeleteProduct();
+  const toast = useToast();
   const [error, setError] = useState('');
+  const [tapHint, setTapHint] = useState(false);
+  const closeTimerRef = useRef(0);
+  const hintTimerRef = useRef(0);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(closeTimerRef.current);
+      clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   if (!product) return null;
 
+  function handleTapHint() {
+    setTapHint(true);
+    clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setTapHint(false), 2000);
+  }
+
   async function handleDelete() {
     setError('');
+    setTapHint(false);
     try {
       await deleteMutation.mutateAsync(product.id);
-      onClose();
+      toast.success('Product deleted', `${product.name} removed from catalog.`);
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => onClose(), 650);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Delete failed', msg);
     }
   }
 
@@ -43,24 +67,40 @@ export function DeleteProductModal({ product, isOpen, onClose }) {
               Are you sure you want to delete this product?
             </p>
             <p className="text-muted leading-relaxed">
-              You are about to remove <span className="font-medium text-text">"{product.name}"</span> (SKU: <span className="font-mono">{product.sku}</span>) from the active catalog.
+              You are about to remove <span className="font-medium text-text">&ldquo;{product.name}&rdquo;</span> (SKU: <span className="font-mono">{product.sku}</span>) from the active catalog.
             </p>
           </div>
         </div>
 
-        <div className="pt-3 border-t border-border flex items-center justify-end gap-2.5">
-          <Button type="button" variant="outline" onClick={onClose}>
+        {tapHint && (
+          <p className="text-[11px] text-center font-medium text-danger">
+            Press and hold the button to confirm deletion.
+          </p>
+        )}
+
+        <div className="pt-3 border-t border-border flex flex-wrap items-center justify-end gap-2.5">
+          <Button type="button" variant="outline" onClick={onClose} disabled={deleteMutation.isPending}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="solid"
-            pending={deleteMutation.isPending}
-            onClick={handleDelete}
-            className="gap-2 bg-danger hover:bg-danger/90 text-white"
+          <HoldButton
+            size="sm"
+            radius={10}
+            holdTime={1400}
+            releaseTime={200}
+            resetAfter={1200}
+            backgroundColor="#FEE2E2" // banned-ok: light danger tint
+            fillColor="#DC2626" // banned-ok: matches --danger token
+            textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+            fillTextColor="#FFFFFF" // banned-ok: contrast on crimson fill
+            icon={<Trash2 size={14} />}
+            doneIcon={<Check size={14} />}
+            doneLabel="Deleted"
+            disabled={deleteMutation.isPending}
+            onHold={handleDelete}
+            onTap={handleTapHint}
           >
-            <Trash2 size={14} /> Confirm Delete
-          </Button>
+            Hold to delete
+          </HoldButton>
         </div>
       </div>
     </Modal>

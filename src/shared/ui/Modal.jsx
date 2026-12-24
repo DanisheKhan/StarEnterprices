@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { motion } from '@/shared/motion';
+import { AnimatePresence, motion } from '@/shared/motion';
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/scrollLock';
 import { X } from 'lucide-react';
 
@@ -39,54 +39,63 @@ export function Modal({ isOpen, onClose, title, size = 'lg', className, children
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
-
   const resolvedSizeClass = SIZE_MAP[size] || SIZE_MAP.lg;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60 animate-in fade-in-0 duration-150"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
-        className={cn(
-          'relative w-full rounded-xl border border-border bg-surface text-text',
-          'max-h-[92dvh] flex flex-col min-w-0 shadow-2xs',
-          resolvedSizeClass,
-          className
-        )}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {(title || onClose) && (
-          <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 md:px-8 md:py-5 border-b border-border bg-surface rounded-t-xl shrink-0">
-            {title ? (
-              <h3 className="text-base sm:text-lg font-bold tracking-tight text-text truncate pr-4">
-                {title}
-              </h3>
-            ) : (
-              <div />
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          key="modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: 'easeOut' }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/60"
+          role="dialog"
+          aria-modal="true"
+          onClick={onClose}
+        >
+          <motion.div
+            key="modal-panel"
+            initial={{ opacity: 0, y: 14, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.985 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+            className={cn(
+              'relative w-full rounded-xl border border-border bg-surface text-text',
+              'max-h-[92dvh] flex flex-col min-w-0 shadow-2xs',
+              resolvedSizeClass,
+              className
             )}
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="p-2 text-muted hover:text-text rounded-lg hover:bg-bg transition-colors cursor-pointer ml-auto shrink-0"
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(title || onClose) && (
+              <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-4 md:px-8 md:py-5 border-b border-border bg-surface rounded-t-xl shrink-0">
+                {title ? (
+                  <h3 className="text-base sm:text-lg font-bold tracking-tight text-text truncate pr-4">
+                    {title}
+                  </h3>
+                ) : (
+                  <div />
+                )}
+                {onClose && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="p-2 text-muted hover:text-text rounded-lg hover:bg-bg transition-colors cursor-pointer ml-auto shrink-0"
+                    aria-label="Close"
+                  >
+                    <X size={18} />
+                  </button>
+                )}
+              </div>
             )}
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-7 min-w-0">
-          {children}
-        </div>
-      </motion.div>
-    </div>
+            <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-6 md:px-8 md:py-7 min-w-0">
+              {children}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Button, Input, Modal, Badge, Select } from '@/shared/ui';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useProcessReturn } from '../hooks/useBilling';
 import { formatCurrency } from '@/shared/lib/format';
 import { getErrorMessage } from '@/shared/lib/errors';
@@ -53,6 +55,7 @@ export function ReturnProductModal({ isOpen, onClose, invoice }) {
 
 function ReturnProductForm({ invoice, onClose }) {
   const processReturnMutation = useProcessReturn();
+  const toast = useToast();
   const orderItems = useMemo(() => invoice.order_items || [], [invoice.order_items]);
 
   // State for which items are selected to return and their return quantity
@@ -150,19 +153,19 @@ function ReturnProductForm({ invoice, onClose }) {
   const totalRefundAmount = Math.max(0, grossRefundAmount - numDeduction);
 
   async function handleSubmit(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setErrorMessage('');
 
     if (itemsToSubmit.length === 0) {
-      setErrorMessage('Please select at least one product item to return.');
-      return;
+      const msg = 'Please select at least one product item to return.';
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     if (numDeduction > grossRefundAmount) {
-      setErrorMessage(
-        `Deduction amount (${formatCurrency(numDeduction)}) cannot exceed actual item return price (${formatCurrency(grossRefundAmount)}).`
-      );
-      return;
+      const msg = `Deduction amount (${formatCurrency(numDeduction)}) cannot exceed actual item return price (${formatCurrency(grossRefundAmount)}).`;
+      setErrorMessage(msg);
+      throw new Error(msg);
     }
 
     const finalNotes = [
@@ -188,11 +191,16 @@ function ReturnProductForm({ invoice, onClose }) {
       });
 
       setSuccessInfo(result);
-      setTimeout(() => {
-        onClose();
-      }, 1500);
+      toast.success(
+        'Return processed',
+        `${result.return_number} • Refund ${formatCurrency(totalRefundAmount)}`
+      );
+      return result;
     } catch (err) {
-      setErrorMessage(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error('Return failed', msg);
+      throw err;
     }
   }
 
@@ -514,24 +522,25 @@ function ReturnProductForm({ invoice, onClose }) {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-border">
+        <div className="space-y-2.5 pt-4 border-t border-border">
+          <ResponsiveSlideCommit
+            label={`Slide to refund ${formatCurrency(totalRefundAmount)}`}
+            doneLabel="Return Processed"
+            errorLabel="Return failed"
+            disabled={selectedCount === 0 || totalRefundAmount < 0}
+            height={48}
+            radius={24}
+            onConfirm={handleSubmit}
+            onDone={() => setTimeout(onClose, 800)}
+          />
           <Button
             type="button"
             variant="outline"
             onClick={onClose}
             disabled={processReturnMutation.isPending}
-            className="text-xs font-semibold rounded-lg px-4 cursor-pointer"
+            className="w-full justify-center text-xs font-semibold rounded-lg px-4 cursor-pointer"
           >
             Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={processReturnMutation.isPending || selectedCount === 0 || totalRefundAmount < 0}
-            pending={processReturnMutation.isPending}
-            className="text-xs font-semibold rounded-lg gap-1.5 shadow-2xs px-5 cursor-pointer bg-accent text-accent-fg hover:opacity-95 disabled:opacity-50"
-          >
-            <RotateCcw size={14} />
-            <span>Process Return & Refund ({formatCurrency(totalRefundAmount)})</span>
           </Button>
         </div>
       </form>

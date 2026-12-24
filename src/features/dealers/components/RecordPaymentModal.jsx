@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { Modal, CurrencyInput, TitleCaseInput } from '@/shared/ui';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useRecordDealerPayment, useDealerBills } from '../hooks/useDealers';
 import { formatCurrency, formatDate, formatPhone } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
@@ -30,6 +32,7 @@ function RecordPaymentModalContent({
   storeId,
 }) {
   const recordPaymentMutation = useRecordDealerPayment();
+  const toast = useToast();
 
   const isSpecificBill = Boolean(preselectedBill);
 
@@ -146,28 +149,32 @@ function RecordPaymentModalContent({
   }
 
   async function handleSubmit(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setErrorMsg('');
 
     if (!dealerId) {
-      setErrorMsg('Please select a dealer.');
-      return;
+      const msg = 'Please select a dealer.';
+      setErrorMsg(msg);
+      throw new Error(msg);
     }
 
     const amountNum = parseFloat(paymentAmount);
     if (isNaN(amountNum) || amountNum <= 0) {
-      setErrorMsg('Please enter a valid payment amount greater than ₹0.');
-      return;
+      const msg = 'Please enter a valid payment amount greater than ₹0.';
+      setErrorMsg(msg);
+      throw new Error(msg);
     }
 
     if (paymentMode === 'cheque') {
       if (!chequeNumber.trim()) {
-        setErrorMsg('Cheque / Check Number is mandatory for cheque payment.');
-        return;
+        const msg = 'Cheque / Check Number is mandatory for cheque payment.';
+        setErrorMsg(msg);
+        throw new Error(msg);
       }
       if (!chequeDate) {
-        setErrorMsg('Cheque Date is mandatory.');
-        return;
+        const msg = 'Cheque Date is mandatory.';
+        setErrorMsg(msg);
+        throw new Error(msg);
       }
     }
 
@@ -197,10 +204,13 @@ function RecordPaymentModalContent({
         notes: combinedNotes,
       });
 
-      handleCloseModal();
+      toast.success('Khata updated', `Paid ${formatCurrency(amountNum)} via ${paymentMode.replace('_', ' ')}`);
     } catch (err) {
       console.error('Failed to record payment:', err);
-      setErrorMsg(err.message || 'Error recording payment. Please check details.');
+      const msg = err.message || 'Error recording payment. Please check details.';
+      setErrorMsg(msg);
+      toast.error('Payment failed', msg);
+      throw err;
     }
   }
 
@@ -808,25 +818,26 @@ function RecordPaymentModalContent({
             )}
           </div>
 
-          <div className="flex items-center gap-2 ml-auto">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto sm:ml-auto sm:min-w-72">
             <button
               type="button"
               onClick={handleCloseModal}
-              className="px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer shrink-0"
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={recordPaymentMutation.isPending || enteredAmountNum <= 0}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-accent text-accent-fg hover:bg-accent/90 active:scale-[0.99] shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-            >
-              {recordPaymentMutation.isPending
-                ? 'Recording Payment...'
-                : enteredAmountNum > 0
-                ? `Confirm Payment (${formatCurrency(enteredAmountNum)})`
-                : 'Record Payment'}
-            </button>
+            <div className="flex-1 min-w-0">
+              <ResponsiveSlideCommit
+                label={enteredAmountNum > 0 ? `Slide to pay ${formatCurrency(enteredAmountNum)}` : 'Enter amount'}
+                doneLabel="Khata Updated"
+                errorLabel="Check details"
+                disabled={enteredAmountNum <= 0}
+                height={44}
+                radius={22}
+                onConfirm={handleSubmit}
+                onDone={() => setTimeout(handleCloseModal, 700)}
+              />
+            </div>
           </div>
         </div>
       </form>

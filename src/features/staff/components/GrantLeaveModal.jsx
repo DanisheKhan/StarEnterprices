@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, Button, Input, Select } from '@/shared/ui';
 import { useGrantStaffLeave } from '../hooks/useStaff';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency } from '@/shared/lib/format';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { IndianRupee, AlertCircle, CheckCircle } from 'lucide-react';
@@ -17,6 +18,7 @@ import { IndianRupee, AlertCircle, CheckCircle } from 'lucide-react';
  */
 export function GrantLeaveModal({ isOpen, onClose, staffList = [], defaultStaff = null }) {
   const grantLeaveMutation = useGrantStaffLeave();
+  const toast = useToast();
 
   const [internalStaffId, setInternalStaffId] = useState('');
   const [leaveType, setLeaveType] = useState('unpaid'); // 'unpaid' | 'extended' | 'paid' | 'sick'
@@ -97,12 +99,16 @@ export function GrantLeaveModal({ isOpen, onClose, staffList = [], defaultStaff 
         reviewerName: 'Mazhar Sheikh',
       });
 
-      setSuccessMsg(`Successfully granted ${numDays} days leave. Payroll deduction of ${formatCurrency(calculatedDeduction)} applied.`);
+      const msg = `Successfully granted ${numDays} days leave. Payroll deduction of ${formatCurrency(calculatedDeduction)} applied.`;
+      setSuccessMsg(msg);
+      toast.success('Leave granted', `${activeStaff?.full_name || 'Staff'} • ${numDays} days`);
       setTimeout(() => {
         onClose();
       }, 1200);
     } catch (err) {
-      setError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setError(msg);
+      toast.error('Could not grant leave', msg);
     }
   }
 

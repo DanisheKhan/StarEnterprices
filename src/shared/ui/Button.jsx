@@ -1,4 +1,5 @@
 import { cn } from '@/shared/lib/cn';
+import { Check, Loader2 } from 'lucide-react';
 
 const base =
   'inline-flex items-center justify-center gap-1.5 font-medium ' +
@@ -24,17 +25,19 @@ const sizes = {
 
 /**
  * @param {Object} props
- * @param {'solid'|'outline'|'danger'|'subtle'|'sage'} [props.variant]
+ * @param {'solid'|'primary'|'outline'|'danger'|'subtle'|'sage'} [props.variant]
  * @param {'sm'|'md'|'lg'|'pill'} [props.size]
  * @param {boolean} [props.pending]
+ * @param {boolean} [props.success]
  * @param {import('react').ElementType} [props.as]
  * @param {string} [props.className]
- * @param {import('react').ReactNode} [props.children]
+ * @param {import('react').ReactNode} props.children
  */
 export function Button({
   variant = 'solid',
   size = 'md',
   pending = false,
+  success = false,
   as: Tag = 'button',
   className,
   children,
@@ -43,13 +46,21 @@ export function Button({
   const isButton = Tag === 'button';
   return (
     <Tag
-      className={cn(base, variants[variant] || variants.solid, sizes[size], className)}
+      className={cn(
+        base,
+        variants[variant] || variants.solid,
+        sizes[size],
+        success && 'bg-brand-sage text-white border-brand-sage',
+        className
+      )}
       {...(isButton ? { type: rest.type ?? 'button', disabled: pending || rest.disabled } : {})}
       aria-busy={pending || undefined}
       {...rest}
     >
       {pending ? (
-        <span className="inline-block animate-spin mr-1.5">⟳</span>
+        <Loader2 size={14} className="animate-spin shrink-0" aria-hidden="true" />
+      ) : success ? (
+        <Check size={14} className="shrink-0" aria-hidden="true" />
       ) : null}
       {children}
     </Tag>

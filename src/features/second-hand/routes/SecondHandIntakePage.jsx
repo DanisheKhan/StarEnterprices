@@ -22,6 +22,7 @@ import {
   RecordCardAction,
 } from '@/shared/ui';
 import { useBuybackIntakes, useCreateBuybackIntake } from '../hooks/useSecondHand';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency, formatDate, formatPhone } from '@/shared/lib/format';
 import { isValidIndianPhone, isValidImei, cleanPhone } from '@/shared/lib/validation';
 import { getErrorMessage } from '@/shared/lib/errors';
@@ -52,6 +53,7 @@ export function SecondHandIntakePage() {
 
   const { data: intakes = [], isLoading } = useBuybackIntakes(store?.id);
   const createIntakeMutation = useCreateBuybackIntake();
+  const toast = useToast();
 
   // Dynamic Grade Calculation
   function calculateGrade() {
@@ -119,6 +121,7 @@ export function SecondHandIntakePage() {
 
       setSelectedIntake(result);
       setIsIntakeModalOpen(false);
+      toast.success('Intake recorded', `${brandName} ${modelName.trim()} (${computedGrade})`);
       // Reset form
       setSellerName('');
       setSellerPhone('');
@@ -127,7 +130,9 @@ export function SecondHandIntakePage() {
       setImei('');
       setAgreedPrice('');
     } catch (err) {
-      setFormError(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setFormError(msg);
+      toast.error('Intake failed', msg);
     }
   }
 

@@ -11,7 +11,10 @@ import {
 import { useProducts, useProductUnits, findStoreUnitBySerial } from '@/features/inventory';
 import { usePlaceSale, useInvoiceDetail, useCustomerLookup } from '../hooks/useBilling';
 import { InvoicePrintModal } from '../components/InvoicePrintModal';
-import SlideCommit from '@/components/ui/SlideCommit';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import HoldButton from '@/components/ui/HoldButton';
+import RubberSegment from '@/components/ui/RubberSegment';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatCurrency, formatIndianNumber, toTitleCase } from '@/shared/lib/format';
 import { isValidIndianPhone, isValidGstin, cleanPhone } from '@/shared/lib/validation';
 import { getErrorMessage } from '@/shared/lib/errors';
@@ -46,34 +49,6 @@ const STEPS = [
   { id: 2, label: 'Customer Details', icon: User },
   { id: 3, label: 'Payment & Settlement', icon: Banknote },
 ];
-
-function ResponsiveSlideCommit(props) {
-  const containerRef = useRef(null);
-  const [sliderWidth, setSliderWidth] = useState(320);
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return undefined;
-
-    const updateWidth = () => {
-      const next = Math.floor(el.getBoundingClientRect().width);
-      if (next > 0) setSliderWidth(Math.max(200, next));
-    };
-
-    updateWidth();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  return (
-    <div ref={containerRef} className="w-full min-w-0 flex justify-center">
-      <SlideCommit {...props} width={sliderWidth} />
-    </div>
-  );
-}
 
 function ProductThumbnail({ imageUrl, sku, name }) {
   const [error, setError] = useState(false);
@@ -139,6 +114,8 @@ export function POSPage() {
   // Receipt Modal State
   const [completedInvoiceId, setCompletedInvoiceId] = useState(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  const [isResetModalOpen, setIsResetModalOpen] = useState(false);
+  const [resetTapHint, setResetTapHint] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [highlightBillItems, setHighlightBillItems] = useState(false);
   const pendingRedirectRef = useRef(null);
@@ -229,6 +206,7 @@ export function POSPage() {
   const hasUsedSerial = cart.some((item) => item.is_used_serial);
   const { data: invoiceDetail } = useInvoiceDetail(completedInvoiceId);
   const placeSaleMutation = usePlaceSale();
+  const toast = useToast();
 
   // Keyboard shortcut: Press F2 or / to focus search
   useEffect(() => {
@@ -346,6 +324,7 @@ export function POSPage() {
       }
 
       setErrorMessage('');
+      toast.success('Added to bill', product.name);
       scrollToBillItems();
       return;
     }
@@ -405,6 +384,7 @@ export function POSPage() {
     setIsUnitSelectorOpen(false);
     setPendingProduct(null);
     setErrorMessage('');
+    toast.success('Added to bill', product.name);
     scrollToBillItems();
   }
 
@@ -460,16 +440,39 @@ export function POSPage() {
     addUnitToBill(pendingProduct, unit);
   }
 
-  // Remove single line item
+  // Remove single line item (with Undo action in SwipeToast)
   function handleRemoveItem(index) {
+    const removed = cart[index];
     setCart((prev) => prev.filter((_, i) => i !== index));
+    if (removed) {
+      toast.info('Removed from bill', removed.name, {
+        duration: 4500,
+        actionLabel: 'Undo',
+        onAction: () => {
+          setCart((prev) => {
+            if (removed.unit_id && prev.some((it) => it.unit_id === removed.unit_id)) {
+              return prev;
+            }
+            const next = [...prev];
+            next.splice(Math.min(index, next.length), 0, removed);
+            return next;
+          });
+        },
+      });
+    }
   }
 
   // Clear entire bill
   function handleClearBill() {
-    if (cart.length > 0 && !window.confirm('Clear all items and reset this bill?')) {
+    if (cart.length > 0) {
+      setResetTapHint(false);
+      setIsResetModalOpen(true);
       return;
     }
+    performClearBill();
+  }
+
+  function performClearBill() {
     setCart([]);
     setCurrentStep(1);
     setBillDiscountValue('');
@@ -484,6 +487,9 @@ export function POSPage() {
     setCashTendered('');
     setPaymentReference('');
     setErrorMessage('');
+    setResetTapHint(false);
+    setIsResetModalOpen(false);
+    toast.info('Bill cleared', 'Started a fresh counter bill.');
   }
 
   // -------------------------------------------------------------
@@ -663,9 +669,12 @@ export function POSPage() {
         invoiceId: result.invoice_id,
         url: `${redirectPath}?print=${result.invoice_id}`,
       };
+      toast.success('Bill generated', `Invoice ready for ${resolvedCustomerName}`);
       return result;
     } catch (err) {
-      setErrorMessage(getErrorMessage(err));
+      const msg = getErrorMessage(err);
+      setErrorMessage(msg);
+      toast.error('Billing failed', msg);
       throw err;
     }
   }
@@ -2026,28 +2035,22 @@ export function POSPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-xs shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setBillDiscountType('flat')}
-                      className={cn(
-                        'px-2.5 py-1 rounded-md cursor-pointer font-semibold transition-colors text-xs',
-                        billDiscountType === 'flat' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'
-                      )}
-                    >
-                      Flat ₹
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setBillDiscountType('percent')}
-                      className={cn(
-                        'px-2.5 py-1 rounded-md cursor-pointer font-semibold transition-colors text-xs',
-                        billDiscountType === 'percent' ? 'bg-accent text-accent-fg' : 'text-muted hover:text-text'
-                      )}
-                    >
-                      %
-                    </button>
-                  </div>
+                  <RubberSegment
+                    items={[
+                      { value: 'flat', label: 'Flat ₹' },
+                      { value: 'percent', label: '%' },
+                    ]}
+                    value={billDiscountType}
+                    onChange={setBillDiscountType}
+                    size="sm"
+                    radius={8}
+                    inset={2}
+                    trackColor="#FFFFFF" // banned-ok: matches --surface token
+                    thumbColor="#1B382B" // banned-ok: matches --accent token
+                    textColor="#4B5563" // banned-ok: matches --text-muted token
+                    activeTextColor="#FFFFFF" // banned-ok: matches --accent-fg token
+                    className="border border-border shrink-0"
+                  />
 
                   {billDiscountType === 'flat' ? (
                     <CurrencyInput
@@ -2294,6 +2297,66 @@ export function POSPage() {
           )}
         </Modal>
       )}
+
+      {/* Reset Bill Hold-to-Confirm Modal */}
+      <Modal
+        isOpen={isResetModalOpen}
+        onClose={() => {
+          setResetTapHint(false);
+          setIsResetModalOpen(false);
+        }}
+        title="Reset Active Bill"
+        size="sm"
+      >
+        <div className="space-y-4 text-text min-w-0">
+          <div className="p-3.5 rounded-xl border border-danger/20 bg-danger/5 flex items-start gap-3 text-xs">
+            <AlertCircle size={18} className="text-danger shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <p className="font-semibold text-danger">Clear all {cart.length} {cart.length === 1 ? 'item' : 'items'} from this bill?</p>
+              <p className="text-muted leading-relaxed">
+                This will remove every added item, discount, and customer detail from the current counter bill.
+              </p>
+            </div>
+          </div>
+
+          {resetTapHint && (
+            <p className="text-[11px] text-center font-medium text-danger">
+              Press and hold &ldquo;Hold to clear&rdquo; to confirm resetting the bill.
+            </p>
+          )}
+
+          <div className="pt-3 border-t border-border flex flex-wrap items-center justify-end gap-2.5">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setResetTapHint(false);
+                setIsResetModalOpen(false);
+              }}
+            >
+              Cancel
+            </Button>
+            <HoldButton
+              size="sm"
+              radius={10}
+              holdTime={1200}
+              releaseTime={200}
+              resetAfter={900}
+              backgroundColor="#FEE2E2" // banned-ok: light danger tint
+              fillColor="#DC2626" // banned-ok: matches --danger token
+              textColor="#991B1B" // banned-ok: matches --brand-crimson-text token
+              fillTextColor="#FFFFFF" // banned-ok: contrast on crimson fill
+              icon={<RotateCcw size={14} />}
+              doneIcon={<Check size={14} />}
+              doneLabel="Cleared"
+              onHold={() => setTimeout(performClearBill, 350)}
+              onTap={() => setResetTapHint(true)}
+            >
+              Hold to clear
+            </HoldButton>
+          </div>
+        </div>
+      </Modal>
 
       {/* GST Tax Invoice Print Modal */}
       {completedInvoiceId && (

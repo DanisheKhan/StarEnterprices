@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Modal, CurrencyInput, TitleCaseInput } from '@/shared/ui';
+import ResponsiveSlideCommit from '@/components/ui/ResponsiveSlideCommit';
+import { useToast } from '@/components/ui/ToastProvider';
 import { useCreateDealerDebitNote, useDealerBills } from '../hooks/useDealers';
 import { formatCurrency } from '@/shared/lib/format';
 
@@ -11,6 +13,7 @@ export function DebitNoteModal({
   storeId,
 }) {
   const createDebitNoteMutation = useCreateDealerDebitNote();
+  const toast = useToast();
 
   const [dealerId, setDealerId] = useState(preselectedDealer?.id || '');
   const [billId, setBillId] = useState('');
@@ -27,17 +30,19 @@ export function DebitNoteModal({
   const unpaidBills = bills.filter((b) => b.balance_amount > 0);
 
   async function handleSubmit(e) {
-    e.preventDefault();
+    e?.preventDefault?.();
     setErrorMsg('');
 
     if (!dealerId) {
-      setErrorMsg('Please select a dealer.');
-      return;
+      const msg = 'Please select a dealer.';
+      setErrorMsg(msg);
+      throw new Error(msg);
     }
     const amountNum = parseFloat(amount);
     if (isNaN(amountNum) || amountNum <= 0) {
-      setErrorMsg('Please enter a valid debit note amount.');
-      return;
+      const msg = 'Please enter a valid debit note amount.';
+      setErrorMsg(msg);
+      throw new Error(msg);
     }
 
     try {
@@ -51,12 +56,13 @@ export function DebitNoteModal({
         description: description.trim() || null,
       });
 
-      setAmount('');
-      setDescription('');
-      onClose();
+      toast.success('Debit note issued', `${formatCurrency(amountNum)} adjustment recorded.`);
     } catch (err) {
       console.error('Failed to create debit note:', err);
-      setErrorMsg(err.message || 'Error recording debit note.');
+      const msg = err.message || 'Error recording debit note.';
+      setErrorMsg(msg);
+      toast.error('Debit note failed', msg);
+      throw err;
     }
   }
 
@@ -167,20 +173,28 @@ export function DebitNoteModal({
           />
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-border">
+        <div className="space-y-2.5 pt-4 border-t border-border">
+          <ResponsiveSlideCommit
+            label="Slide to issue note"
+            doneLabel="Debit Note Issued"
+            errorLabel="Check details"
+            height={46}
+            radius={23}
+            onConfirm={handleSubmit}
+            onDone={() => {
+              setTimeout(() => {
+                setAmount('');
+                setDescription('');
+                onClose();
+              }, 700);
+            }}
+          />
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer"
+            className="w-full px-4 py-2 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer"
           >
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={createDebitNoteMutation.isPending}
-            className="px-4 py-2 text-xs font-semibold rounded-lg bg-accent text-accent-fg hover:bg-accent/90 active:scale-[0.99] shadow-2xs transition-all cursor-pointer disabled:opacity-50"
-          >
-            {createDebitNoteMutation.isPending ? 'Saving...' : 'Issue Debit Note'}
           </button>
         </div>
       </form>

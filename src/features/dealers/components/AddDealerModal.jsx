@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Modal, TitleCaseInput } from '@/shared/ui';
 import { useCreateDealer } from '../hooks/useDealers';
+import { useToast } from '@/components/ui/ToastProvider';
 
 export function AddDealerModal({ isOpen, onClose, storeId }) {
   const createDealerMutation = useCreateDealer();
+  const toast = useToast();
 
   const [formData, setFormData] = useState({
     name: '',
@@ -52,10 +54,13 @@ export function AddDealerModal({ isOpen, onClose, storeId }) {
         ...formData,
         store_id: storeId || null,
       });
+      toast.success('Dealer added', formData.brand_name || formData.name);
       onClose();
     } catch (err) {
       console.error('Failed to create dealer:', err);
-      setErrorMsg(err.message || 'Error creating dealer profile. Please verify fields.');
+      const msg = err.message || 'Error creating dealer profile. Please verify fields.';
+      setErrorMsg(msg);
+      toast.error('Could not add dealer', msg);
     }
   }
 

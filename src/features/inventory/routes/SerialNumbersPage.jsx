@@ -16,6 +16,8 @@ import { resolveStoreUuid } from '../api/inventory.api';
 import { CreateSerialsModal } from '../components/CreateSerialsModal';
 import { DeleteSerialModal } from '../components/DeleteSerialModal';
 import { ProductSerialCard } from '../components/ProductSerialCard';
+import RubberSegment from '@/components/ui/RubberSegment';
+import { useToast } from '@/components/ui/ToastProvider';
 import { formatDate } from '@/shared/lib/format';
 import { getErrorMessage } from '@/shared/lib/errors';
 import { cn } from '@/shared/lib/cn';
@@ -68,6 +70,7 @@ export function SerialNumbersPage() {
   const [unitToDelete, setUnitToDelete] = useState(null);
   const [successMsg, setSuccessMsg] = useState('');
   const [copiedSerial, setCopiedSerial] = useState('');
+  const toast = useToast();
 
   const { data: serials = [], isLoading: isSerialsLoading, error } = useStoreSerials(storeId);
   const { data: products = [], isLoading: isProdsLoading } = useProducts(storeId);
@@ -95,11 +98,12 @@ export function SerialNumbersPage() {
     try {
       await navigator.clipboard.writeText(serial);
       setCopiedSerial(serial);
+      toast.info('Serial copied', serial);
       setTimeout(() => setCopiedSerial(''), 2000);
     } catch {
-      // Fallback
+      toast.error('Copy failed', 'Could not access clipboard.');
     }
-  }, []);
+  }, [toast]);
 
   // Pre-process and enrich serials with invoice details and pre-computed lowercase search blob
   const enrichedSerials = useMemo(() => {
@@ -332,7 +336,9 @@ export function SerialNumbersPage() {
   }, []);
 
   function handleCreated(count) {
-    setSuccessMsg(`${count} serial number${count === 1 ? '' : 's'} registered and added to stock.`);
+    const msg = `${count} serial number${count === 1 ? '' : 's'} registered and added to stock.`;
+    setSuccessMsg(msg);
+    toast.success('Serials created', msg);
     setTimeout(() => setSuccessMsg(''), 4500);
   }
 
@@ -499,44 +505,23 @@ export function SerialNumbersPage() {
 
           <div className="flex items-center gap-2 flex-wrap">
             {/* Status Segmented Switch */}
-            <div className="bg-surface-subtle p-1 rounded-lg border border-border flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('all')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer',
-                  statusFilter === 'all'
-                    ? 'bg-surface text-text shadow-2xs border border-border'
-                    : 'text-muted hover:text-text'
-                )}
-              >
-                All
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('in_stock')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer',
-                  statusFilter === 'in_stock'
-                    ? 'bg-brand-sage-subtle text-brand-sage-text shadow-2xs border border-brand-sage-border'
-                    : 'text-muted hover:text-brand-sage-text'
-                )}
-              >
-                Unused
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatusFilter('sold')}
-                className={cn(
-                  'px-2.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer',
-                  statusFilter === 'sold'
-                    ? 'bg-brand-crimson-subtle text-brand-crimson-text shadow-2xs border border-brand-crimson-border'
-                    : 'text-muted hover:text-brand-crimson-text'
-                )}
-              >
-                Used
-              </button>
-            </div>
+            <RubberSegment
+              items={[
+                { value: 'all', label: 'All' },
+                { value: 'in_stock', label: 'Unused' },
+                { value: 'sold', label: 'Used' },
+              ]}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              size="sm"
+              radius={8}
+              inset={3}
+              trackColor="#F1F5F3" // banned-ok: matches --surface-subtle token
+              thumbColor="#1B382B" // banned-ok: matches --accent token
+              textColor="#4B5563" // banned-ok: matches --text-muted token
+              activeTextColor="#FFFFFF" // banned-ok: matches --accent-fg token
+              className="border border-border"
+            />
 
             {/* View Mode Toggle: Cards vs Ledger Table */}
             <div className="bg-surface-subtle p-1 rounded-lg border border-border flex items-center gap-1">
