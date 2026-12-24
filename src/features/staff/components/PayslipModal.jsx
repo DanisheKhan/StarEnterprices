@@ -60,8 +60,8 @@ export function PayslipModal({ salaryRecord, isOpen, onClose }) {
         </div>
 
         {/* Salary Ledger Breakdown */}
-        <div className="border border-border rounded-xl overflow-hidden">
-          <table className="w-full text-xs text-left">
+        <div className="border border-border rounded-xl overflow-x-auto">
+          <table className="w-full min-w-120 text-xs text-left">
             <thead className="bg-bg border-b border-border text-muted uppercase tracking-wider text-[10px]">
               <tr>
                 <th className="p-3 font-medium">Earnings & Allowances</th>

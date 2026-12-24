@@ -21,8 +21,8 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         unitId: unit.id,
         storeId,
         productId: unit.product_id || unit.products?.id,
-        newStatus: 'void',
-        notes: 'Voided via serial numbers console',
+        newStatus: 'retired',
+        notes: 'Removed via serial numbers console',
       });
       onDeleted?.(serial);
       onClose();

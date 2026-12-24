@@ -536,7 +536,7 @@ export async function removeSerializedUnit({
         previous_quantity: newCount + 1,
         new_quantity: newCount,
         change_quantity: -1,
-        reason: newStatus === 'defective' ? 'damage' : 'write_off',
+        reason: newStatus === 'defective' ? 'damage' : 'audit_reconcile',
         notes: `Unit ${data.serial_number} marked ${newStatus}`,
       }),
   ]);

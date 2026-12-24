@@ -60,6 +60,19 @@ export async function updateStaffStatus(staffId, status) {
 }
 
 /**
+ * Permanently deletes a staff profile (cascades to leaves and salary records)
+ */
+export async function deleteStaffProfile(staffId) {
+  const { error } = await supabase
+    .from('staff_profiles')
+    .delete()
+    .eq('id', staffId);
+
+  if (error) throw error;
+  return true;
+}
+
+/**
  * Lists leave applications with staff details
  */
 export async function listStaffLeaves({ status } = {}) {

@@ -3,10 +3,12 @@ export { StaffModal } from './components/StaffModal';
 export { PayslipModal } from './components/PayslipModal';
 export { LeaveActionModal } from './components/LeaveActionModal';
 export { GrantLeaveModal } from './components/GrantLeaveModal';
+export { DeleteStaffModal } from './components/DeleteStaffModal';
 export {
   useStaffProfiles,
   useUpsertStaffProfile,
   useUpdateStaffStatus,
+  useDeleteStaffProfile,
   useStaffLeaves,
   useReviewLeaveRequest,
   useStaffSalaries,
@@ -17,6 +19,7 @@ export {
   listStaffProfiles,
   upsertStaffProfile,
   updateStaffStatus,
+  deleteStaffProfile,
   listStaffLeaves,
   reviewLeaveRequest,
   listStaffSalaries,

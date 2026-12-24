@@ -153,7 +153,7 @@ export function GrantLeaveModal({ isOpen, onClose, staffList = [], defaultStaff 
         {/* Employee Summary & Daily Cost Card */}
         {activeStaff && (
           <div className="p-3.5 rounded-xl border border-border bg-bg text-xs space-y-2">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-2">
               <div>
                 <span className="font-medium text-text text-sm">{activeStaff.full_name}</span>
                 <span className="text-muted ml-2">({activeStaff.designation})</span>
@@ -229,7 +229,7 @@ export function GrantLeaveModal({ isOpen, onClose, staffList = [], defaultStaff 
 
         {/* Live Salary Deduction Calculator Card */}
         <div className="p-4 rounded-xl border border-border bg-surface text-xs space-y-2.5">
-          <div className="flex items-center justify-between pb-2 border-b border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-border">
             <div className="flex items-center gap-2">
               <IndianRupee size={16} className="text-text" />
               <span className="font-medium text-text text-sm">
@@ -286,7 +286,7 @@ export function GrantLeaveModal({ isOpen, onClose, staffList = [], defaultStaff 
         />
 
         {/* Modal Actions */}
-        <div className="pt-3 border-t border-border flex justify-end gap-2">
+        <div className="pt-3 border-t border-border flex flex-wrap justify-end gap-2">
           <Button variant="outline" type="button" onClick={onClose}>
             Cancel
           </Button>

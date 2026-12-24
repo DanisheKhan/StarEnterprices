@@ -3,6 +3,7 @@ import {
   listStaffProfiles,
   upsertStaffProfile,
   updateStaffStatus,
+  deleteStaffProfile,
   listStaffLeaves,
   reviewLeaveRequest,
   listStaffSalaries,
@@ -43,6 +44,18 @@ export function useUpdateStaffStatus() {
     mutationFn: ({ staffId, status }) => updateStaffStatus(staffId, status),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEYS.allProfiles });
+    },
+  });
+}
+
+export function useDeleteStaffProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deleteStaffProfile,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEYS.allProfiles });
+      queryClient.invalidateQueries({ queryKey: ['staff', 'leaves'] });
+      queryClient.invalidateQueries({ queryKey: ['staff', 'salaries'] });
     },
   });
 }

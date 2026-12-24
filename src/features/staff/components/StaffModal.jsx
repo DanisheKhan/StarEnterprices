@@ -251,7 +251,7 @@ function StaffForm({ staffToEdit, stores, onClose }) {
       </div>
 
       {/* Action Buttons */}
-      <div className="pt-4 border-t border-border flex justify-end gap-2">
+      <div className="pt-4 border-t border-border flex flex-wrap justify-end gap-2">
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>

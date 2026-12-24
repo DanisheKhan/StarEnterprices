@@ -71,7 +71,7 @@ export function LeaveActionModal({ leave, isOpen, onClose }) {
           onChange={(e) => setReviewNotes(e.target.value)}
         />
 
-        <div className="pt-3 border-t border-border flex justify-end gap-2">
+        <div className="pt-3 border-t border-border flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
