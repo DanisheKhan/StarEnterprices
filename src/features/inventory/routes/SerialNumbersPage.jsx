@@ -239,6 +239,17 @@ export function SerialNumbersPage() {
         continue;
       }
 
+      // Sort unused units stably by serial number (natural numeric order)
+      const sortedUnused =
+        filteredUnused.length > 1
+          ? [...filteredUnused].sort((a, b) =>
+              (a.serial_number || '').localeCompare(b.serial_number || '', undefined, {
+                numeric: true,
+                sensitivity: 'base',
+              })
+            )
+          : filteredUnused;
+
       // Sort sold units latest first
       const sortedUsed =
         filteredUsed.length > 1
@@ -251,17 +262,19 @@ export function SerialNumbersPage() {
 
       result.push({
         product: prod,
-        unused: filteredUnused,
+        unused: sortedUnused,
         used: sortedUsed,
       });
     }
 
-    // Sort products by in-stock count descending, then product name
+    // Sort products stably by name (and SKU/ID) so deleting a serial never shuffles cards
     return result.sort((a, b) => {
-      if (b.unused.length !== a.unused.length) {
-        return b.unused.length - a.unused.length;
-      }
-      return (a.product.name || '').localeCompare(b.product.name || '');
+      const nameDiff = (a.product.name || '').localeCompare(b.product.name || '', undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (nameDiff !== 0) return nameDiff;
+      return (a.product.sku || a.product.id || '').localeCompare(b.product.sku || b.product.id || '');
     });
   }, [activeProducts, enrichedSerials, deferredSearch, selectedCategory, statusFilter]);
 
@@ -281,6 +294,13 @@ export function SerialNumbersPage() {
       if (u.status === 'in_stock') unusedList.push(u);
       else if (u.status === 'sold') usedList.push(u);
     }
+
+    unusedList.sort((a, b) =>
+      (a.serial_number || '').localeCompare(b.serial_number || '', undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      })
+    );
 
     usedList.sort((a, b) => {
       const tA = new Date(a.invoice?.created_at || a.updated_at).getTime();
@@ -342,9 +362,9 @@ export function SerialNumbersPage() {
     setTimeout(() => setSuccessMsg(''), 4500);
   }
 
-  function handleDeleted(serial) {
-    setSuccessMsg(`Serial number ${serial} removed from stock.`);
-    setTimeout(() => setSuccessMsg(''), 4500);
+  function handleDeleted() {
+    // Feedback is handled immediately by the minimal toast inside DeleteSerialModal
+    // (avoiding a top banner that shifts the product list down).
   }
 
   const isLoading = (isSerialsLoading && serials.length === 0) || (isProdsLoading && products.length === 0);

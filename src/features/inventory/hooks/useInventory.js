@@ -160,16 +160,28 @@ export function useAddSerializedUnitsBulk() {
 export function useRemoveSerializedUnit() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ['inventory', 'remove-serial'],
     mutationFn: removeSerializedUnit,
     onMutate: async (variables) => {
       const storeId = variables?.storeId;
       const resolvedStoreId = resolveStoreUuid(storeId) || storeId;
-      await queryClient.cancelQueries({ queryKey: inventoryKeys.all });
+      const keyIds = Array.from(new Set([storeId, resolvedStoreId].filter(Boolean)));
+
+      await Promise.all([
+        ...keyIds.map((k) => queryClient.cancelQueries({ queryKey: inventoryKeys.serials(k) })),
+        ...keyIds.map((k) => queryClient.cancelQueries({ queryKey: inventoryKeys.units(k, null, null) })),
+      ]);
 
       const prevSerials = storeId ? queryClient.getQueryData(inventoryKeys.serials(storeId)) : undefined;
       const prevUnits = storeId ? queryClient.getQueryData(inventoryKeys.units(storeId, null, null)) : undefined;
+      const prevProducts = storeId ? queryClient.getQueryData(inventoryKeys.products(storeId, {})) : undefined;
 
-      for (const keyId of new Set([storeId, resolvedStoreId].filter(Boolean))) {
+      const targetUnit =
+        prevSerials?.find((u) => u.id === variables.unitId) ||
+        prevUnits?.find((u) => u.id === variables.unitId);
+      const wasInStock = !targetUnit || targetUnit.status === 'in_stock';
+
+      for (const keyId of keyIds) {
         queryClient.setQueryData(inventoryKeys.serials(keyId), (old) => {
           if (!Array.isArray(old)) return old;
           const next = old.filter((u) => u.id !== variables.unitId);
@@ -182,20 +194,46 @@ export function useRemoveSerializedUnit() {
           setPersistentCache(`store_product_units_${resolvedStoreId}`, next);
           return next;
         });
+        if (wasInStock && variables.productId) {
+          queryClient.setQueryData(inventoryKeys.products(keyId, {}), (old) => {
+            if (!Array.isArray(old)) return old;
+            return old.map((p) => {
+              if (p.id !== variables.productId) return p;
+              const currentQty = p.inventory?.[0]?.quantity_on_hand ?? 0;
+              return {
+                ...p,
+                inventory: [{ ...(p.inventory?.[0] || {}), quantity_on_hand: Math.max(0, currentQty - 1) }],
+              };
+            });
+          });
+        }
       }
 
-      return { prevSerials, prevUnits, storeId };
+      return { prevSerials, prevUnits, prevProducts, storeId, resolvedStoreId };
     },
     onError: (_err, _variables, context) => {
-      if (context?.storeId && context.prevSerials !== undefined) {
-        queryClient.setQueryData(inventoryKeys.serials(context.storeId), context.prevSerials);
+      if (!context?.storeId) return;
+      const { storeId, resolvedStoreId, prevSerials, prevUnits, prevProducts } = context;
+      if (prevSerials !== undefined) {
+        queryClient.setQueryData(inventoryKeys.serials(storeId), prevSerials);
+        setPersistentCache(`store_serials_${resolvedStoreId}`, prevSerials);
       }
-      if (context?.storeId && context.prevUnits !== undefined) {
-        queryClient.setQueryData(inventoryKeys.units(context.storeId, null, null), context.prevUnits);
+      if (prevUnits !== undefined) {
+        queryClient.setQueryData(inventoryKeys.units(storeId, null, null), prevUnits);
+        setPersistentCache(`store_product_units_${resolvedStoreId}`, prevUnits);
+      }
+      if (prevProducts !== undefined) {
+        queryClient.setQueryData(inventoryKeys.products(storeId, {}), prevProducts);
       }
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: inventoryKeys.all });
+    onSettled: (_data, _err, variables) => {
+      // Only refetch once rapid consecutive deletions settle to prevent flickering/shuffling
+      if (queryClient.isMutating({ mutationKey: ['inventory', 'remove-serial'] }) > 1) return;
+      const storeId = variables?.storeId;
+      if (storeId) {
+        queryClient.invalidateQueries({ queryKey: inventoryKeys.serials(storeId) });
+        queryClient.invalidateQueries({ queryKey: inventoryKeys.products(storeId, {}) });
+      }
       queryClient.invalidateQueries({ queryKey: ['reports'] });
     },
   });

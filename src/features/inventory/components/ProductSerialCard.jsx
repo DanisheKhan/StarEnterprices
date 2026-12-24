@@ -1,5 +1,6 @@
 import { memo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from '@/shared/motion';
 import { Badge, RecordCard, RecordCardAction } from '@/shared/ui';
 import { formatCurrency, formatDate } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
@@ -266,63 +267,70 @@ export const ProductSerialCard = memo(function ProductSerialCard({
               ) : (
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                    {visibleUnused.map((u) => {
-                      const isCopied = copiedSerial === u.serial_number;
-                      const isHighlighted =
-                        normalizedHighlight && u.serial_number?.toLowerCase() === normalizedHighlight;
-                      return (
-                        <div
-                          key={u.id}
-                          className={cn(
-                            'rounded-lg border p-3 flex items-center justify-between gap-2 shadow-2xs transition-colors',
-                            isHighlighted
-                              ? 'border-brand-sage bg-brand-sage-subtle ring-2 ring-brand-sage/30'
-                              : 'border-brand-sage-border/60 bg-brand-sage-subtle/30 hover:border-brand-sage-border'
-                          )}
-                        >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-1.5 font-mono font-semibold text-xs text-brand-sage-text truncate">
-                              <Barcode size={14} className="text-brand-sage shrink-0" />
-                              <span className="truncate">{u.serial_number}</span>
+                    <AnimatePresence initial={false}>
+                      {visibleUnused.map((u) => {
+                        const isCopied = copiedSerial === u.serial_number;
+                        const isHighlighted =
+                          normalizedHighlight && u.serial_number?.toLowerCase() === normalizedHighlight;
+                        return (
+                          <motion.div
+                            key={u.id}
+                            layout="position"
+                            initial={false}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.94 }}
+                            transition={{ duration: 0.14, ease: 'easeOut' }}
+                            className={cn(
+                              'rounded-lg border p-3 flex items-center justify-between gap-2 shadow-2xs transition-colors',
+                              isHighlighted
+                                ? 'border-brand-sage bg-brand-sage-subtle ring-2 ring-brand-sage/30'
+                                : 'border-brand-sage-border/60 bg-brand-sage-subtle/30 hover:border-brand-sage-border'
+                            )}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex items-center gap-1.5 font-mono font-semibold text-xs text-brand-sage-text truncate">
+                                <Barcode size={14} className="text-brand-sage shrink-0" />
+                                <span className="truncate">{u.serial_number}</span>
+                              </div>
+                              <div className="text-[10px] text-muted flex items-center gap-1.5">
+                                <span className="uppercase font-semibold text-text">{u.condition_grade || 'NEW'}</span>
+                                <span>•</span>
+                                <span>{u.warranty_months ? `${u.warranty_months}M warranty` : 'No warranty'}</span>
+                              </div>
                             </div>
-                            <div className="text-[10px] text-muted flex items-center gap-1.5">
-                              <span className="uppercase font-semibold text-text">{u.condition_grade || 'NEW'}</span>
-                              <span>•</span>
-                              <span>{u.warranty_months ? `${u.warranty_months}M warranty` : 'No warranty'}</span>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {/* Copy Serial Button */}
+                              <button
+                                type="button"
+                                onClick={() => onCopy?.(u.serial_number)}
+                                className={cn(
+                                  'p-1.5 rounded-md border text-xs transition-colors cursor-pointer',
+                                  isCopied
+                                    ? 'bg-brand-sage-subtle border-brand-sage-border text-brand-sage-text'
+                                    : 'border-border bg-surface-subtle hover:bg-surface text-muted hover:text-text'
+                                )}
+                                title={isCopied ? 'Copied to clipboard' : 'Copy serial number'}
+                                aria-label="Copy serial"
+                              >
+                                {isCopied ? <Check size={13} className="text-brand-sage" /> : <Copy size={13} />}
+                              </button>
+
+                              {/* Delete Serial Button */}
+                              <button
+                                type="button"
+                                onClick={() => onDeleteUnit?.(u)}
+                                className="p-1.5 rounded-md border border-border bg-surface-subtle hover:bg-danger/10 hover:border-danger/30 text-muted hover:text-danger text-xs transition-colors cursor-pointer"
+                                title="Remove / Void this serial number"
+                                aria-label="Remove serial"
+                              >
+                                <Trash2 size={13} />
+                              </button>
                             </div>
-                          </div>
-
-                          <div className="flex items-center gap-1 shrink-0">
-                            {/* Copy Serial Button */}
-                            <button
-                              type="button"
-                              onClick={() => onCopy?.(u.serial_number)}
-                              className={cn(
-                                'p-1.5 rounded-md border text-xs transition-colors cursor-pointer',
-                                isCopied
-                                  ? 'bg-brand-sage-subtle border-brand-sage-border text-brand-sage-text'
-                                  : 'border-border bg-surface-subtle hover:bg-surface text-muted hover:text-text'
-                              )}
-                              title={isCopied ? 'Copied to clipboard' : 'Copy serial number'}
-                              aria-label="Copy serial"
-                            >
-                              {isCopied ? <Check size={13} className="text-brand-sage" /> : <Copy size={13} />}
-                            </button>
-
-                            {/* Delete Serial Button */}
-                            <button
-                              type="button"
-                              onClick={() => onDeleteUnit?.(u)}
-                              className="p-1.5 rounded-md border border-border bg-surface-subtle hover:bg-danger/10 hover:border-danger/30 text-muted hover:text-danger text-xs transition-colors cursor-pointer"
-                              title="Remove / Void this serial number"
-                              aria-label="Remove serial"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
                   </div>
 
                   {!showAllUnits && !hasSearchQuery && unusedUnits.length > INITIAL_RENDER_CAP && (

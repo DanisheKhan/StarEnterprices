@@ -14,51 +14,69 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
   const closeTimerRef = useRef(0);
   const hintTimerRef = useRef(0);
 
+  // Clear pending timers whenever modal closes, switches unit, or unmounts
   useEffect(() => {
+    clearTimeout(closeTimerRef.current);
+    clearTimeout(hintTimerRef.current);
     return () => {
       clearTimeout(closeTimerRef.current);
       clearTimeout(hintTimerRef.current);
     };
-  }, []);
+  }, [isOpen, unit?.id]);
 
-  if (!isOpen || !unit) return null;
-
-  const productName = unit.products?.name || 'Selected product';
-  const sku = unit.products?.sku || '';
-  const serial = unit.serial_number;
+  function handleClose() {
+    clearTimeout(closeTimerRef.current);
+    clearTimeout(hintTimerRef.current);
+    setError('');
+    setTapHint(false);
+    onClose();
+  }
 
   function handleTapHint() {
     setTapHint(true);
     clearTimeout(hintTimerRef.current);
-    hintTimerRef.current = setTimeout(() => setTapHint(false), 2000);
+    hintTimerRef.current = setTimeout(() => setTapHint(false), 1800);
   }
 
-  async function handleDelete() {
+  function handleDelete() {
+    if (!unit) return;
+    const targetUnit = unit;
+    const serial = targetUnit.serial_number;
+
     setError('');
     setTapHint(false);
-    try {
-      await removeMutation.mutateAsync({
-        unitId: unit.id,
+
+    // Optimistic 0ms removal — rolls back automatically on error
+    removeMutation.mutate(
+      {
+        unitId: targetUnit.id,
         storeId,
-        productId: unit.product_id || unit.products?.id,
+        productId: targetUnit.product_id || targetUnit.products?.id,
         newStatus: 'retired',
         notes: 'Removed via serial numbers console',
-      });
-      clearTimeout(closeTimerRef.current);
-      toast.success('Serial removed', `${serial} retired from active stock.`);
-      closeTimerRef.current = setTimeout(() => {
-        onDeleted?.(serial);
-        onClose();
-      }, 650);
-    } catch (err) {
-      const msg = getErrorMessage(err);
-      setError(msg);
-      toast.error('Could not remove serial', msg);
-    }
+      },
+      {
+        onError: (err) => {
+          toast.error('Remove failed', getErrorMessage(err));
+        },
+      }
+    );
+
+    toast.success('Serial removed', serial);
+    onDeleted?.(serial);
+
+    clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      onClose();
+    }, 240);
   }
 
+  const productName = unit?.products?.name || 'Selected product';
+  const sku = unit?.products?.sku || '';
+  const serial = unit?.serial_number || '';
+
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Remove Serial Number" size="sm">
+    <Modal isOpen={Boolean(isOpen && unit)} onClose={handleClose} title="Remove Serial Number" size="sm">
       <div className="space-y-4 text-text">
         {error && (
           <div className="rounded-xl border border-danger/30 bg-danger/10 p-3 text-xs text-danger font-medium flex items-center gap-2">
@@ -70,7 +88,7 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         <div className="p-3.5 rounded-xl border border-danger/20 bg-danger/5 flex items-start gap-3">
           <AlertTriangle size={18} className="text-danger shrink-0 mt-0.5" />
           <div className="text-xs space-y-1">
-            <p className="font-semibold text-danger">Void this serial number?</p>
+            <p className="font-semibold text-danger">Remove this serial number?</p>
             <p className="text-muted leading-relaxed">
               This unit will be removed from active stock and your available inventory count will decrease by 1.
             </p>
@@ -89,7 +107,7 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         </div>
 
         {tapHint && (
-          <p className="text-[11px] text-center font-medium text-danger animate-in fade-in duration-150">
+          <p className="text-[11px] text-center font-medium text-danger">
             Press and hold the button to confirm removal.
           </p>
         )}
@@ -97,22 +115,22 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
         <div className="pt-3 border-t border-border flex flex-wrap items-center justify-end gap-2.5">
           <button
             type="button"
-            onClick={onClose}
-            disabled={removeMutation.isPending}
-            className="h-9 px-4 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer disabled:opacity-50"
+            onClick={handleClose}
+            className="h-9 px-4 text-xs font-semibold rounded-lg border border-border bg-surface text-text hover:bg-surface-subtle transition-all cursor-pointer"
           >
             Cancel
           </button>
 
           <HoldButton
+            key={unit?.id || 'serial-delete'}
             size="sm"
             radius={10}
-            holdTime={1400}
-            releaseTime={200}
-            resetAfter={1200}
+            holdTime={900}
+            releaseTime={180}
+            resetAfter={0}
             pressScale={0.97}
             wave
-            waveAmplitude={6}
+            waveAmplitude={5}
             glow
             backgroundColor="#FEE2E2" // banned-ok: light danger tint matching bg-danger/10
             fillColor="#DC2626" // banned-ok: matches --danger token
@@ -121,7 +139,6 @@ export function DeleteSerialModal({ isOpen, onClose, unit, storeId, onDeleted })
             icon={<Trash2 size={14} />}
             doneIcon={<Check size={14} />}
             doneLabel="Removed"
-            disabled={removeMutation.isPending}
             onHold={handleDelete}
             onTap={handleTapHint}
           >
